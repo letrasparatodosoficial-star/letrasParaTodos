@@ -11054,38 +11054,40 @@ async function irAMiBitacoraConLibroWeb() {
 
     let aplicandoRemoto = false;
 
-    window.sincronizarBitacoraNube = async function (payloadData) {
-      if (aplicandoRemoto) return;
-      const paquete = {
-        updatedAt: Date.now(),
-        data: payloadData
-      };
-      localStorage.setItem(SYNC_KEY, JSON.stringify(paquete));
-      try {
-        await set(dbRef, paquete);
-      } catch (err) {
-        console.error("Error al subir a Firebase:", err);
+    // --- SOLUCIÓN DE SINCRONIZACIÓN UNIFICADA ---
+(async function forzarCargaInicialFirebase() {
+  try {
+    const { get, child } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js");
+    const snapshot = await get(dbRef);
+    const remoto = snapshot.exists() ? snapshot.val() : null;
+
+    if (remoto && remoto.data) {
+      aplicandoRemoto = true;
+      localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
+      window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
+      if (typeof renderActiveView === "function") {
+        renderActiveView();
       }
-    };
-
-    onValue(dbRef, (snapshot) => {
-      const remoto = snapshot.val();
-      if (!remoto || !remoto.data) return;
-
-      const localRaw = localStorage.getItem(SYNC_KEY);
-      const local = localRaw ? JSON.parse(localRaw) : null;
-
-      if (!local || (remoto.updatedAt && remoto.updatedAt > (local.updatedAt || 0))) {
-        aplicandoRemoto = true;
-        localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
-        window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
-        aplicandoRemoto = false;
-      }
-    });
-  } catch (e) {
-    console.error("No se pudo iniciar Firebase Sync:", e);
+    }
+  } catch (err) {
+    console.warn("No se pudo forzar la lectura inicial desde Firebase, se usará respaldo local:", err);
+  } finally {
+    aplicandoRemoto = false;
   }
 })();
+window.addEventListener("bitacora:syncRemota", (e) => {
+  if (!e.detail) return;
+  if (typeof state === "object" && state !== null) {
+    Object.assign(state, e.detail);
+  }
+  if (typeof saveState === "function") {
+    saveState();
+  }
+  if (typeof renderActiveView === "function") {
+    renderActiveView();
+  }
+});
+
   </script>
 </body>
 </html>
