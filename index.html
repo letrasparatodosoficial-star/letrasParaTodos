@@ -11036,15 +11036,16 @@ async function irAMiBitacoraConLibroWeb() {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js");
     const { getDatabase, ref, set, onValue } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js");
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyDoPQK1kG7uRAYBXPak1Pv9AZIiFZQjgYs",
-      authDomain: "bitacoraletrasparatodos.firebaseapp.com",
-      databaseURL: "https://bitacoraletrasparatodos-default-rtdb.firebaseio.com",
-      projectId: "bitacoraletrasparatodos",
-      storageBucket: "bitacoraletrasparatodos.firebasestorage.app",
-      messagingSenderId: "488461749192",
-      appId: "1:488461749192:web:be0ff3685a6fbc94da4efd"
-    };
+   const firebaseConfig = {
+  apiKey: "AIzaSyDoPQK1kG7uRAYBXPak1Pv9AZIiFZQjgYs",
+  authDomain: "bitacoraletrasparatodos.firebaseapp.com",
+  databaseURL: "https://bitacoraletrasparatodos-default-rtdb.firebaseio.com",
+  projectId: "bitacoraletrasparatodos",
+  storageBucket: "bitacoraletrasparatodos.firebasestorage.app",
+  messagingSenderId: "488461749192",
+  appId: "1:488461749192:web:be0ff3685a6fbc94da4efd",
+  measurementId: "G-3ZTCZ1YLSB"
+};
 
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
