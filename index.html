@@ -11036,54 +11036,68 @@ async function irAMiBitacoraConLibroWeb() {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js");
     const { getDatabase, ref, set, onValue } = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js");
 
+    
+
     const firebaseConfig = {
-      apiKey: "AIzaSyDoPQK1kG7uRAYBXPak1Pv9AZIiFZQjgYs",
-      authDomain: "bitacoraletrasparatodos.firebaseapp.com",
-      databaseURL: "https://bitacoraletrasparatodos-default-rtdb.firebaseio.com",
-      projectId: "bitacoraletrasparatodos",
-      storageBucket: "bitacoraletrasparatodos.firebasestorage.app",
-      messagingSenderId: "488461749192",
-      appId: "1:488461749192:web:be0ff3685a6fbc94da4efd"
-    };
+  apiKey: "AIzaSyCnrqonET3h4QyDCPuGQwXcsETTO-byu9A",
+  authDomain: "letrasparatodos-c4696.firebaseapp.com",
+  databaseURL: "https://letrasparatodos-c4696-default-rtdb.firebaseio.com",
+  projectId: "letrasparatodos-c4696",
+  storageBucket: "letrasparatodos-c4696.firebasestorage.app",
+  messagingSenderId: "1012281734559",
+  appId: "1:1012281734559:web:b38081506dcf765bb979aa",
+  measurementId: "G-3QR1XRDZ5S"
+};
 
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
-    const dbRef = ref(db, "bitacoras/marli_bitacora_principal");
-    const SYNC_KEY = "lpt_bitacora_sync_v1";
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const dbRef = ref(db, "bitacoras/marli_bitacora_principal");
+const SYNC_KEY = "lpt_bitacora_sync_v1";
 
-    let aplicandoRemoto = false;
+let aplicandoRemoto = false;
 
-    window.sincronizarBitacoraNube = async function (payloadData) {
-      if (aplicandoRemoto) return;
-      const paquete = {
-        updatedAt: Date.now(),
-        data: payloadData
-      };
-      localStorage.setItem(SYNC_KEY, JSON.stringify(paquete));
-      try {
-        await set(dbRef, paquete);
-      } catch (err) {
-        console.error("Error al subir a Firebase:", err);
-      }
-    };
+window.sincronizarBitacoraNube = async function (payloadData) {
+  if (aplicandoRemoto) return;
+
+  const paquete = {
+    updatedAt: Date.now(),
+    data: payloadData
+  };
+
+  localStorage.setItem(SYNC_KEY, JSON.stringify(paquete));
+
+  try {
+    await set(dbRef, paquete);
+  } catch (err) {
+    console.error("Error al subir a Firebase:", err);
+  }
+};
 
     onValue(dbRef, (snapshot) => {
-      const remoto = snapshot.val();
-      if (!remoto || !remoto.data) return;
+    const remoto = snapshot.val();
+    if (!remoto || !remoto.data) return;
 
+    let local = null;
+    try {
       const localRaw = localStorage.getItem(SYNC_KEY);
-      const local = localRaw ? JSON.parse(localRaw) : null;
+      local = localRaw ? JSON.parse(localRaw) : null;
+    } catch (parseErr) {
+      local = null;
+    }
 
-      if (!local || (remoto.updatedAt && remoto.updatedAt > (local.updatedAt || 0))) {
-        aplicandoRemoto = true;
+    if (!local || (remoto.updatedAt && remoto.updatedAt > (local.updatedAt || 0))) {
+      aplicandoRemoto = true;
+      try {
         localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
         window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
+      } finally {
         aplicandoRemoto = false;
       }
-    });
-  } catch (e) {
-    console.error("No se pudo iniciar Firebase Sync:", e);
-  }
+    }
+  });
+} catch (e) {
+  console.error("No se pudo iniciar Firebase Sync:", e);
+}
 })();
   </script>
 </body>
