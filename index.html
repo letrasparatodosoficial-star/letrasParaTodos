@@ -11099,15 +11099,25 @@ window.sincronizarBitacoraNube = async function (payloadData) {
      }
     });
 
-    window.addEventListener("bitacora:syncRemota", () => {
-      if (typeof renderActiveView === "function") {
-        renderActiveView();
-      }
-    });
-  } catch (e) {
-    console.error("No se pudo iniciar Firebase Sync:", e);
+    window.addEventListener("bitacora:syncRemota", (e) => {
+  const d = e && e.detail;
+  if (d && typeof d === "object") {
+    if (Array.isArray(d.records)) state.records = d.records;
+    if (Array.isArray(d.files)) state.files = d.files;
+    if (Array.isArray(d.folders)) state.folders = d.folders;
+    if (Array.isArray(d.collections)) state.collections = d.collections;
+    if (d.settings && typeof d.settings === "object") {
+      state.settings = { ...state.settings, ...d.settings };
+    }
+    if (Array.isArray(d.compilerSelection)) state.compilerSelection = d.compilerSelection;
+    if (d.compilerMeta && typeof d.compilerMeta === "object") {
+      state.compilerMeta = { ...state.compilerMeta, ...d.compilerMeta };
+    }
   }
-})();
+  if (typeof renderActiveView === "function") {
+    renderActiveView();
+  }
+});
   </script>
 </body>
 </html>
