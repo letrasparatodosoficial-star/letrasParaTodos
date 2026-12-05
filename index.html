@@ -11091,15 +11091,16 @@ window.sincronizarBitacoraNube = async function (payloadData) {
           localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
           window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
         } finally {
-          aplicandoRemoto = false;
-        }
-        renderApp();
+         aplicandoRemoto = false;
+      }
+      if (typeof renderActiveView === "function") {
+        renderActiveView();
       }
     });
 
     window.addEventListener("bitacora:syncRemota", () => {
-      if (typeof renderApp === "function") {
-        renderApp();
+      if (typeof renderActiveView === "function") {
+        renderActiveView();
       }
     });
   } catch (e) {
