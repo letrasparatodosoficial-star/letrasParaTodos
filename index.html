@@ -11085,24 +11085,26 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       local = null;
     }
 
-    if (!local || (remoto.updatedAt && remoto.updatedAt > (local.updatedAt || 0))) {
-      aplicandoRemoto = true;
-      try {
-        localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
-        window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
-      } finally {
-        aplicandoRemoto = false;
-    renderApp();
+   if (!local || (remoto.updatedAt && remoto.updatedAt > (local.updatedAt || 0))) {
+        aplicandoRemoto = true;
+        try {
+          localStorage.setItem(SYNC_KEY, JSON.stringify(remoto));
+          window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
+        } finally {
+          aplicandoRemoto = false;
+        }
+        renderApp();
+      }
+    });
+
+    window.addEventListener("bitacora:syncRemota", () => {
+      if (typeof renderApp === "function") {
+        renderApp();
+      }
+    });
+  } catch (e) {
+    console.error("No se pudo iniciar Firebase Sync:", e);
   }
-     
-  window.addEventListener("bitacora:syncRemota", () => {
-  if (typeof renderApp === "function") {
-    renderApp();
-  }
-});
-} catch (e) {
-  console.error("No se pudo iniciar Firebase Sync:", e);
-}
 })();
   </script>
 </body>
