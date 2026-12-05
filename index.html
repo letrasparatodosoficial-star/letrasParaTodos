@@ -11092,9 +11092,17 @@ window.sincronizarBitacoraNube = async function (payloadData) {
         window.dispatchEvent(new CustomEvent("bitacora:syncRemota", { detail: remoto.data }));
       } finally {
         aplicandoRemoto = false;
+    renderApp();
+  }
+});
       }
     }
   });
+  window.addEventListener("bitacora:syncRemota", () => {
+  if (typeof renderApp === "function") {
+    renderApp();
+  }
+});
 } catch (e) {
   console.error("No se pudo iniciar Firebase Sync:", e);
 }
