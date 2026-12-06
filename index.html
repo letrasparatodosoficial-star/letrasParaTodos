@@ -11122,10 +11122,9 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       console.error("No se pudo iniciar Firebase Sync:", e);
     }
   })();
-  </script>
-  <script>
+<script>
 /* ============================================================================
-   PARCHE AISLADO — SEMILLAS DE PALABRAS 1.0
+   PARCHE AISLADO — SEMILLAS DE PALABRAS 1.0.1
    Pegar COMPLETO antes de </body> en index.html.
    No modifica funciones, variables, navegación, estilos ni almacenamiento de LPT.
    Datos locales: localStorage (metadatos) + IndexedDB (archivos adjuntos).
@@ -11136,31 +11135,125 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   'use strict';
   if (window.SP && window.SP.__version) return;
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
   const STORE = 'semillasPalabras_v1';
   const DB_NAME = 'SemillasPalabras_Documentos_v1';
   const DB_STORE = 'adjuntos';
   const $ = (s, r = root) => r.querySelector(s);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const uid = (p='SP') => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`;
-  const today = () => new Date().toISOString().slice(0,10);
-  const fresh = () => ({participants:[], workshops:[], activities:[], readings:[], productions:[], allies:[], contributions:[], expenses:[], documents:[], settings:{organization:'Letras para Todos', project:'Semillas de Palabras', motto:'Cada persona tiene una historia. Cada historia merece un espacio.', territory:'Comuna 8 – Villa Hermosa, Medellín, Antioquia', responsible:'', email:'', phone:'', logo:''}});
+  const uid = (p = 'SP') => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const today = () => new Date().toISOString().slice(0, 10);
+  const fresh = () => ({
+    participants: [],
+    workshops: [],
+    activities: [],
+    readings: [],
+    productions: [],
+    allies: [],
+    contributions: [],
+    expenses: [],
+    documents: [],
+    settings: {
+      organization: 'Letras para Todos',
+      project: 'Semillas de Palabras',
+      motto: 'Cada persona tiene una historia. Cada historia merece un espacio.',
+      territory: 'Comuna 8 – Villa Hermosa, Medellín, Antioquia',
+      responsible: '',
+      email: '',
+      phone: '',
+      logo: ''
+    }
+  });
+
   let data = load();
   let active = 'panel';
-  let editing = null;
   let currentForm = null;
   let currentRecord = null;
   let dbPromise = null;
   let replaceTarget = null;
 
-  function load(){ try { const x=JSON.parse(localStorage.getItem(STORE)||'null'); return x && typeof x==='object' ? {...fresh(),...x,settings:{...fresh().settings,...(x.settings||{})}} : fresh(); } catch(_){ return fresh(); } }
-  function save(){ try { localStorage.setItem(STORE,JSON.stringify(data)); toast('Cambios guardados'); } catch(e){ toast('No fue posible guardar. Exporta un respaldo y libera espacio.','error'); } }
-  function db(){ if(!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB no está disponible')); if(!dbPromise) dbPromise=new Promise((resolve,reject)=>{const q=indexedDB.open(DB_NAME,1);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains(DB_STORE)){const s=d.createObjectStore(DB_STORE,{keyPath:'id'});s.createIndex('ownerId','ownerId',{unique:false});s.createIndex('category','category',{unique:false});}};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);}); return dbPromise; }
-  async function dbPut(item){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readwrite');t.objectStore(DB_STORE).put(item);t.oncomplete=()=>res(item);t.onerror=()=>rej(t.error);});}
-  async function dbAll(){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readonly');const q=t.objectStore(DB_STORE).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});}
-  async function dbDelete(id){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readwrite');t.objectStore(DB_STORE).delete(id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);});}
+  function load() {
+    try {
+      const x = JSON.parse(localStorage.getItem(STORE) || 'null');
+      return x && typeof x === 'object'
+        ? { ...fresh(), ...x, settings: { ...fresh().settings, ...(x.settings || {}) } }
+        : fresh();
+    } catch (_) {
+      return fresh();
+    }
+  }
 
-  // Catálogo oficial inicial: 18 formatos. Los campos se definen por documento.
+  function save(notify = true) {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(data));
+      if (notify) toast('Cambios guardados');
+      return true;
+    } catch (e) {
+      toast('No fue posible guardar. Exporta un respaldo y libera espacio.', 'error');
+      return false;
+    }
+  }
+
+  function db() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB no está disponible'));
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        const q = indexedDB.open(DB_NAME, 1);
+        q.onupgradeneeded = () => {
+          const d = q.result;
+          if (!d.objectStoreNames.contains(DB_STORE)) {
+            const s = d.createObjectStore(DB_STORE, { keyPath: 'id' });
+            s.createIndex('ownerId', 'ownerId', { unique: false });
+            s.createIndex('category', 'category', { unique: false });
+          }
+        };
+        q.onsuccess = () => resolve(q.result);
+        q.onerror = () => reject(q.error);
+      });
+    }
+    return dbPromise;
+  }
+
+  async function dbPut(item) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(DB_STORE, 'readwrite');
+      t.objectStore(DB_STORE).put(item);
+      t.oncomplete = () => res(item);
+      t.onerror = () => rej(t.error);
+    });
+  }
+
+  async function dbAll() {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(DB_STORE, 'readonly');
+      const q = t.objectStore(DB_STORE).getAll();
+      q.onsuccess = () => res(q.result || []);
+      q.onerror = () => rej(q.error);
+    });
+  }
+
+  async function dbDelete(id) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(DB_STORE, 'readwrite');
+      t.objectStore(DB_STORE).delete(id);
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
+    });
+  }
+
+  async function dbClear() {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction(DB_STORE, 'readwrite');
+      t.objectStore(DB_STORE).clear();
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
+    });
+  }
+
   const F = [
     {id:'SP-F01',cat:'Inscripción y protección',title:'Ficha de inscripción',intro:'Registro inicial para conocer al participante y establecer comunicación con su acudiente. Solicite únicamente los datos necesarios.',fields:[['nombre','Nombre del niño, niña o adolescente','text',1],['fecha_nacimiento','Fecha de nacimiento','date',1],['edad','Edad al inicio del proyecto','number',1],['institucion','Institución educativa','text'],['grado','Grado escolar','text'],['barrio','Barrio (no escribir dirección de vivienda)','text'],['acudiente','Nombre del acudiente o representante legal','text',1],['parentesco','Parentesco o relación','text',1],['telefono','Teléfono de contacto del acudiente','tel',1],['correo','Correo electrónico (opcional)','email'],['expectativas','¿Qué le gustaría aprender o crear en el taller?','textarea'],['observaciones','Información relevante que la familia desea compartir (evitar datos sensibles innecesarios)','textarea']]},
     {id:'SP-F02',cat:'Inscripción y protección',title:'Autorización de participación',intro:'Yo, como representante legal o acudiente autorizado, declaro que recibí información clara sobre Semillas de Palabras, iniciativa de Letras para Todos, gratuita y presencial, con tres encuentros mensuales de tres horas para niños y niñas de 10 a 13 años. Comprendo que las actividades incluyen lectura, conversación, escritura creativa y una muestra final. La participación no exige autorizar fotografías ni publicaciones. La institución anfitriona y el equipo responsable informarán los protocolos de cuidado, entrega y recogida antes del inicio. Esta autorización se somete a revisión y aprobación institucional previa.',fields:[['menor','Nombre del participante','text',1],['representante','Nombre del representante legal/acudiente','text',1],['documento_rep','Tipo y número de documento del representante','text',1],['relacion','Relación con el participante','text',1],['acepta','¿Autoriza la participación en las actividades descritas?','select',1,['Sí, autorizo','No autorizo']],['explicacion','Constancia de que recibió información y pudo resolver preguntas','textarea'],['opinion_menor','Opinión/manifestación del niño, niña o adolescente (según edad y madurez)','textarea'],['fecha','Fecha','date',1],['firma_rep','Firma del representante legal (en físico)','text'],['firma_menor','Nombre/firma o constancia de escucha del participante','text'],['revision','Institución anfitriona / responsable que revisa','text'],['observaciones','Observaciones y condiciones acordadas','textarea']]},
@@ -11183,10 +11276,11 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     {id:'SP-A06',cat:'Administrativos y financieros',title:'Evaluación final y continuidad',intro:'Cierre del piloto de tres meses. Analizar logros, aprendizajes, participación, protección y viabilidad de continuidad.',fields:[['periodo','Periodo evaluado','text',1],['inscritos','Participantes inscritos','number'],['culminan','Participantes que culminan','number'],['encuentros','Encuentros realizados','number'],['producciones','Producciones literarias elaboradas','number'],['muestra','¿Se realizó la muestra final?','select',1,['Sí','No','Parcialmente']],['logros','Logros y evidencias','textarea'],['aprendizajes','Aprendizajes pedagógicos y comunitarios','textarea'],['proteccion','Evaluación de protocolos de cuidado y protección','textarea'],['presupuesto','Balance presupuestal','textarea'],['continuidad','Recomendaciones y plan de continuidad','textarea'],['fecha','Fecha','date'],['responsable','Responsable','text',1],['aprobacion','Revisión / aprobación institucional','text']]}
   ];
 
-  // Contenedor con Shadow DOM: evita colisiones de CSS y del DOM existente.
-  const host=document.createElement('div'); host.id='sp-isolated-host'; document.body.appendChild(host);
-  const shadow=host.attachShadow({mode:'open'});
-  shadow.innerHTML=`
+  const host = document.createElement('div');
+  host.id = 'sp-isolated-host';
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  shadow.innerHTML = `
     <style>
       :host{all:initial;font-family:Inter,Arial,sans-serif;color:#292b29}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}
       #sp-launch{position:fixed;right:22px;bottom:22px;z-index:2147483000;border:0;border-radius:999px;padding:13px 18px;background:#1f3a2e;color:#fff;box-shadow:0 8px 28px #0003;font-weight:700;display:flex;gap:9px;align-items:center}
@@ -11198,44 +11292,468 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     </style>
     <button id="sp-launch" type="button" aria-label="Abrir Semillas de Palabras"><span>✦</span> Semillas de Palabras</button>
     <section id="sp-overlay" aria-modal="true" role="dialog" aria-label="Gestión Semillas de Palabras">
-      <div class="app"><header class="head"><div><h1>Semillas de Palabras</h1><small>Letras para Todos · Cada persona tiene una historia</small></div><button id="sp-close" type="button">Cerrar ✕</button></header>
-      <div class="body"><nav class="nav" id="sp-nav"></nav><main class="content" id="sp-content"></main></div>
-      <footer class="footer"><span>Comuna 8 – Villa Hermosa · Medellín, Antioquia</span><span>Versión ${VERSION} · Espacio independiente</span></footer></div>
+      <div class="app">
+        <header class="head">
+          <div><h1>Semillas de Palabras</h1><small>Letras para Todos · Cada persona tiene una historia</small></div>
+          <button id="sp-close" type="button">Cerrar ✕</button>
+        </header>
+        <div class="body">
+          <nav class="nav" id="sp-nav"></nav>
+          <main class="content" id="sp-content"></main>
+        </div>
+        <footer class="footer">
+          <span>Comuna 8 – Villa Hermosa · Medellín, Antioquia</span>
+          <span>Versión ${VERSION} · Espacio independiente</span>
+        </footer>
+      </div>
     </section>`;
-  const root=shadow;
-  const navItems=[['panel','Panel'],['participantes','Participantes'],['talleres','Encuentros'],['actividades','Actividades'],['lecturas','Lecturas'],['producciones','Producciones'],['aliados','Aliados'],['finanzas','Aportes y gastos'],['formatos','18 formatos'],['documentos','Centro documental'],['ajustes','Identidad y datos'],['respaldo','Respaldo']];
-  function toast(msg,type='ok'){let n=$('#sp-toast');if(!n){n=document.createElement('div');n.id='sp-toast';n.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#203b2e;color:white;padding:11px 16px;border-radius:9px;z-index:2147483647;box-shadow:0 5px 20px #0003';host.appendChild(n)}n.textContent=msg;n.style.background=type==='error'?'#9b3028':'#203b2e';n.style.display='block';setTimeout(()=>n.style.display='none',2600);}
-  function open(){ $('#sp-overlay').classList.add('open'); render(); }
-  function close(){ $('#sp-overlay').classList.remove('open'); }
-  function go(id){active=id;render();}
-  function renderNav(){ $('#sp-nav').innerHTML=navItems.map(([id,t])=>`<button type="button" data-go="${id}" class="${active===id?'on':''}">${t}</button>`).join(''); }
-  function render(){renderNav();const c=$('#sp-content');({panel:panel,participantes:()=>listView('participants','Participantes','Participante'),talleres:()=>listView('workshops','Encuentros','Encuentro'),actividades:()=>listView('activities','Actividades','Actividad'),lecturas:()=>listView('readings','Lecturas','Lectura'),producciones:()=>listView('productions','Producciones literarias','Producción'),aliados:()=>listView('allies','Aliados','Aliado'),finanzas:finance,formatos:formsView,documentos:docsView,ajustes:settingsView,respaldo:backupView}[active]||panel)();}
-  function panel(){const counts=[['Participantes',data.participants.length],['Encuentros',data.workshops.length],['Producciones',data.productions.length],['Documentos adjuntos',data.documents.length],['Formatos oficiales',F.length]];$('#sp-content').innerHTML=`<h2>Panel de gestión</h2><p class="muted">Administración del piloto comunitario de tres meses, gratuito y presencial.</p><div class="grid">${counts.map(([t,n])=>`<article class="card"><div class="muted">${t}</div><div class="metric">${n}</div></article>`).join('')}</div><div class="notice"><b>Protección de menores:</b> no uses este almacenamiento local para expedientes reales sensibles. La institución anfitriona debe aprobar autorizaciones, protocolo de custodia, emergencias y tratamiento de datos antes de iniciar.</div><div class="grid"><article class="card"><h3>Grupo inicial</h3><p>Exploradores de historias</p><p class="muted">10–15 participantes · 10 a 13 años · tres encuentros mensuales de tres horas.</p></article><article class="card"><h3>Ruta pedagógica</h3><p>1. Descubriendo el poder de las palabras</p><p>2. Imaginando y creando historias</p><p>3. Mi voz también cuenta</p></article><article class="card"><h3>Meta de cierre</h3><p>Muestra literaria y compilación digital de textos con autorización expresa.</p></article></div><div class="toolbar"><button class="btn primary" data-go="formatos">Abrir formatos oficiales</button><button class="btn" data-go="participantes">Registrar participante</button><button class="btn" data-go="documentos">Centro documental</button></div>`;}
-  const cfg={participants:['Nombre','Edad','Acudiente','Teléfono','Estado'],workshops:['Tema','Fecha','Lugar','Objetivo','Estado'],activities:['Nombre','Encuentro','Descripción','Fecha','Responsable'],readings:['Título','Autor','Tipo','Fecha','Notas'],productions:['Título','Autor/seudónimo','Género','Fecha','Texto'],allies:['Organización','Contacto','Teléfono','Aporte','Estado']};
-  function listView(key,title,singular){const arr=data[key];$('#sp-content').innerHTML=`<h2>${title}</h2><div class="toolbar"><input class="search" id="sp-filter" placeholder="Buscar ${title.toLowerCase()}..."><button class="btn primary" data-new="${key}">＋ Crear ${singular.toLowerCase()}</button></div><div id="sp-list">${arr.length?arr.map(x=>`<div class="item"><div><strong>${esc(x.name||x.title||x.topic||x.organization||'Registro')}</strong><div class="muted small">${esc(x.date||x.age||x.status||'Sin fecha')} · ${esc(x.id)}</div></div><div class="actions"><button class="btn" data-edit="${key}" data-id="${x.id}">Editar</button><button class="btn danger" data-delete="${key}" data-id="${x.id}">Eliminar</button></div></div>`).join(''):'<div class="empty">Todavía no hay registros.</div>'}</div>`;}
-  function editor(key,id){const old=id?data[key].find(x=>x.id===id):{};const fields={participants:[['name','Nombre','text'],['age','Edad','number'],['school','Institución educativa','text'],['grade','Grado','text'],['guardian','Acudiente','text'],['phone','Teléfono','tel'],['status','Estado','select',['Preinscrito','Inscrito','En proceso','Culminó','Retirado']]],workshops:[['topic','Tema','text'],['date','Fecha','date'],['place','Lugar','text'],['objective','Objetivo','textarea'],['notes','Notas','textarea']],activities:[['name','Nombre','text'],['workshop','Encuentro relacionado','text'],['date','Fecha','date'],['description','Descripción','textarea'],['responsible','Responsable','text']],readings:[['title','Título','text'],['author','Autor','text'],['type','Tipo','text'],['date','Fecha','date'],['notes','Notas','textarea']],productions:[['title','Título','text'],['author','Autor/seudónimo','text'],['genre','Género','text'],['date','Fecha','date'],['text','Texto','textarea'],['permission','Estado permiso SP-F04','select',['Pendiente','Autorizada','No autorizada','Revocada']]],allies:[['organization','Organización','text'],['contact','Contacto','text'],['phone','Teléfono','tel'],['contribution','Aporte','textarea'],['status','Estado','select',['Por contactar','En conversación','Confirmado','No continúa']]],contributions:[['name','Aportante','text'],['description','Descripción del aporte','textarea'],['value','Valor monetario COP','number'],['date','Fecha','date'],['kind','Tipo','select',['Dinero','Especie','Tiempo voluntario','Otro']]],expenses:[['description','Descripción del gasto','textarea'],['real','Valor real COP','number'],['date','Fecha','date'],['provider','Proveedor','text'],['support','Soporte','text']]};const fs=fields[key];$('#sp-content').innerHTML=`<h2>${id?'Editar':'Crear'} registro</h2><form id="sp-record-form" data-key="${key}" data-id="${id||''}"><div class="formgrid">${fs.map(f=>field(f[0],f[1],f[2],old[f[0]],f[3])).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-go="${key==='participants'?'participantes':key==='workshops'?'talleres':key==='allies'?'aliados':key==='productions'?'producciones':key}">Cancelar</button></div></form>`;}
-  function field(name,label,type='text',value='',options=[],requiredFlag=false){const required=requiredFlag||(Array.isArray(options)&&options[0]===true);let opts=Array.isArray(options)?options.filter(x=>x!==true):[];if(type==='select')return `<div class="field"><label>${esc(label)}</label><select name="${esc(name)}" ${required?'required':''}>${opts.map(o=>`<option ${String(value)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;return `<div class="field ${type==='textarea'?'wide':''}"><label>${esc(label)}</label>${type==='textarea'?`<textarea name="${esc(name)}">${esc(value||'')}</textarea>`:`<input name="${esc(name)}" type="${type}" value="${esc(value||'')}" ${required?'required':''}>`}</div>`;}
-  function finance(){const total=data.expenses.reduce((a,x)=>a+(Number(x.real)||0),0),contrib=data.contributions.reduce((a,x)=>a+(Number(x.value)||0),0);$('#sp-content').innerHTML=`<h2>Aportes y gastos</h2><div class="grid"><div class="card"><div class="muted">Aportes monetarios registrados</div><div class="metric">$${contrib.toLocaleString('es-CO')}</div></div><div class="card"><div class="muted">Gastos registrados</div><div class="metric">$${total.toLocaleString('es-CO')}</div></div></div><div class="notice">Presupuesto orientativo del piloto: $150.000 COP por encuentro; $450.000 COP por tres encuentros. Registrar aparte el valor estimado de aportes en especie para no duplicar egresos.</div><div class="toolbar"><button class="btn primary" data-new="contributions">Registrar aporte</button><button class="btn" data-new="expenses">Registrar gasto</button></div><h3>Aportes</h3>${data.contributions.map(x=>`<div class="item">${esc(x.description)} · $${Number(x.value||0).toLocaleString('es-CO')}</div>`).join('')||'<p class="muted">Sin aportes.</p>'}<h3>Gastos</h3>${data.expenses.map(x=>`<div class="item">${esc(x.description)} · $${Number(x.real||0).toLocaleString('es-CO')}</div>`).join('')||'<p class="muted">Sin gastos.</p>'}`;}
-  function formsView(){const cats=[...new Set(F.map(x=>x.cat))];$('#sp-content').innerHTML=`<h2>Paquete documental oficial · 18 formatos</h2><p class="muted">Versión 1.0 · Cada formato puede generarse, editarse, imprimirse o guardarse como PDF desde el diálogo de impresión.</p><div class="notice">Los textos de autorizaciones son modelos de trabajo. Deben ser revisados por la institución anfitriona y por asesoría jurídica antes de recoger datos o firmas. Complete los datos del responsable en Identidad y datos.</div>${cats.map(cat=>`<h3>${esc(cat)}</h3><div class="grid">${F.filter(f=>f.cat===cat).map(f=>`<article class="card"><span class="pill">${f.id}</span><h3>${esc(f.title)}</h3><p class="muted small">${esc(f.intro.slice(0,130))}${f.intro.length>130?'…':''}</p><button class="btn primary" data-form="${f.id}">Generar formato</button></article>`).join('')}</div>`).join('')}`;}
-  function generateForm(id,saved){const f=F.find(x=>x.id===id);if(!f)return;currentForm=f;currentRecord=saved||null;const pre={fecha:today(),date:today(),...(saved?saved.values:{})};$('#sp-content').innerHTML=`<h2>${f.id} · ${esc(f.title)}</h2><p class="muted">${esc(f.intro)}</p><form id="sp-doc-form" data-form="${f.id}">${data.participants.length?`<div class="field"><label>Precargar datos de un participante (opcional)</label><select id="sp-prefill-participant"><option value="">Seleccionar participante…</option>${data.participants.map(p=>`<option value="${esc(p.id)}">${esc(p.name||'Participante')} · ${esc(p.age||'')}</option>`).join('')}</select></div>`:''}<div class="formgrid">${f.fields.map(([n,l,t,req,opts])=>field(n,l,t,pre[n]||'',opts||[],!!req)).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar borrador</button><button class="btn" type="button" id="sp-print-form">Imprimir / Guardar PDF</button><button class="btn" type="button" data-go="formatos">Volver al catálogo</button></div></form>`;}
-  function printForm(f,values){const s=data.settings;const fields=f.fields.map(([n,l,t])=>`<section><b>${esc(l)}</b><div class="answer">${esc(values[n]||'').replace(/\n/g,'<br>')||'&nbsp;'}</div></section>`).join('');const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${f.id} - ${esc(f.title)}</title><style>@page{margin:17mm}body{font:11pt/1.5 Georgia,serif;color:#222}header{text-align:center;border-bottom:3px solid #1f3a2e;padding-bottom:12px;margin-bottom:18px}h1{font-size:20pt;color:#1f3a2e;margin:3px}h2{font-size:15pt;margin:15px 0}small{color:#555}.meta{display:flex;justify-content:space-between;font:9pt Arial;margin-top:12px}.intro{background:#f5f0e6;padding:10px;border-left:4px solid #b85d3b}section{margin:12px 0;break-inside:avoid}section b{font: bold 9pt Arial;color:#37443a}.answer{min-height:24px;border-bottom:1px solid #aaa;padding:4px 0;white-space:normal}.sign{display:flex;gap:35px;margin-top:45px}.sign div{border-top:1px solid #222;flex:1;padding-top:5px;font-size:9pt}.foot{border-top:1px solid #aaa;margin-top:28px;padding-top:8px;font:8pt Arial;color:#555}button{padding:9px 14px}@media print{button{display:none}}</style></head><body><header>${s.logo?`<div><img src="${esc(s.logo)}" alt="Logo institucional" style="max-width:105px;max-height:75px;object-fit:contain"></div>`:''}<div><b>${esc(s.organization)}</b></div><h1>${esc(s.project)}</h1><div><i>${esc(s.motto)}</i></div><div>${esc(s.territory)}</div><div class="meta"><span>${f.id} · VERSIÓN ${VERSION}</span><span>Fecha de generación: ${today()}</span></div></header><h2>${esc(f.title)}</h2><p class="intro">${esc(f.intro)}</p>${fields}<div class="sign"><div>Firma / nombre del participante (si aplica)</div><div>Firma del acudiente / responsable</div></div><div class="sign"><div>Revisión institucional</div><div>Fecha</div></div><div class="foot">Documento de trabajo de ${esc(s.organization)}. Uso sujeto a revisión y aprobación institucional. Proteja los datos personales; no distribuir sin autorización. Responsable: ${esc(s.responsible||'Por completar')} · Contacto: ${esc(s.email||'Por completar')}</div><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`;const w=window.open('','_blank');if(!w){toast('Permite ventanas emergentes para imprimir.','error');return;}w.document.open();w.document.write(html);w.document.close();}
-  function docsView(){ $('#sp-content').innerHTML=`<h2>Centro documental</h2><p class="muted">Adjunta documentos escaneados o digitales y asócialos a un registro. El archivo queda almacenado en este navegador.</p><div class="notice">No se cifra ni sincroniza automáticamente. No adjuntes documentos de identidad, historias clínicas ni autorizaciones reales de menores en esta versión de prueba.</div><form id="sp-upload" class="card"><div class="formgrid"><div class="field"><label>Archivo (máximo 20 MB)</label><input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt"></div><div class="field"><label>Categoría</label><select name="category">${['Inscripción','Autorización de participación','Imagen y video','Publicación','Emergencias','Entrega y recogida','Asistencia','Seguimiento','Producción literaria','Evidencia de encuentro','Aliados','Aportes','Gastos','Evaluación','Otro'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Relacionado con (código o referencia)</label><input name="ownerId" placeholder="Ej. participante / encuentro"></div><div class="field"><label>Estado documental</label><select name="status"><option>Formato generado</option><option>Diligenciado</option><option>Firmado</option><option>Recibido</option><option>Verificado</option><option>Pendiente</option><option>No autorizado</option></select></div><div class="field wide"><label>Observaciones</label><textarea name="notes"></textarea></div></div><button class="btn primary">Adjuntar archivo</button></form><input id="sp-replace-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt" hidden><div id="sp-doc-list" class="card">Cargando documentos…</div>`;loadDocs(); }
-  async function loadDocs(){try{const files=await dbAll();const savedForms=data.documents.filter(x=>x.formId);data.documents=[...savedForms,...files.map(x=>({id:x.id,name:x.name,category:x.category,ownerId:x.ownerId,status:x.status,notes:x.notes,date:x.date,size:x.size}))];const box=$('#sp-doc-list');if(!box)return;box.innerHTML=(files.length||savedForms.length)?savedForms.map(x=>`<div class="item"><div><strong>${esc(x.formId)} · ${esc(x.title)}</strong><div class="muted small">${esc(x.status)} · ${new Date(x.date).toLocaleDateString('es-CO')}</div></div><div class="actions"><button class="btn" data-viewform="${x.id}">Abrir / editar</button></div></div>`).join('')+files.map(x=>`<div class="item"><div><strong>${esc(x.name)}</strong><div class="muted small">${esc(x.category)} · ${esc(x.status)} · ${esc(x.ownerId||'Sin asociación')} · ${new Date(x.date).toLocaleDateString('es-CO')}</div><div class="small">${esc(x.notes||'')}</div></div><div class="actions"><button class="btn" data-openfile="${x.id}">Abrir</button><button class="btn" data-downloadfile="${x.id}">Descargar</button><button class="btn" data-replacefile="${x.id}">Reemplazar</button><button class="btn danger" data-removefile="${x.id}">Eliminar</button></div></div>`).join(''):'<div class="empty">No hay archivos adjuntos.</div>'; }catch(e){const b=$('#sp-doc-list');if(b)b.textContent='No fue posible abrir el almacenamiento de archivos: '+e.message;}}
-  async function settingsView(){const s=data.settings;$('#sp-content').innerHTML=`<h2>Identidad y datos del proyecto</h2><form id="sp-settings" class="card"><div class="formgrid">${field('organization','Organización','text',s.organization)}${field('project','Nombre del proyecto','text',s.project)}${field('motto','Lema','text',s.motto)}${field('territory','Territorio','text',s.territory)}${field('responsible','Responsable del tratamiento / contacto institucional','text',s.responsible)}${field('email','Correo institucional','email',s.email)}${field('phone','Teléfono institucional','tel',s.phone)}${field('logo','URL de logo (opcional)','url',s.logo)}</div><button class="btn primary">Guardar identidad</button></form><div class="notice">Antes de imprimir autorizaciones, complete responsable y contacto, y valide el texto con la institución anfitriona. La URL del logo se usa solo en los documentos generados.</div>`;}
-  function backupView(){ $('#sp-content').innerHTML=`<h2>Respaldo y recuperación</h2><p>Exporta o importa los registros y metadatos del proyecto. Los archivos adjuntos de IndexedDB no se incluyen en este JSON.</p><div class="toolbar"><button class="btn primary" id="sp-export">Exportar respaldo JSON</button><label class="btn">Importar respaldo JSON<input id="sp-import" type="file" accept="application/json" hidden></label></div><div class="notice">Guarda el respaldo en un lugar protegido. El JSON puede contener datos personales: no lo compartas por canales públicos.</div>`;}
 
-  // Eventos delegados: ningún listener ni función de la app anfitriona se sustituye.
-  shadow.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='sp-launch'){open();return;}if(b.id==='sp-close'){close();return;}if(b.dataset.go){go(b.dataset.go);return;}if(b.dataset.form){generateForm(b.dataset.form);return;}if(b.dataset.viewform){const x=data.documents.find(z=>z.id===b.dataset.viewform);if(x)generateForm(x.formId,x);return;}if(b.dataset.new){editor(b.dataset.new);return;}if(b.dataset.edit){editor(b.dataset.edit,b.dataset.id);return;}if(b.dataset.delete){if(confirm('¿Eliminar este registro?')){data[b.dataset.delete]=data[b.dataset.delete].filter(x=>x.id!==b.dataset.id);save();render();}return;}if(b.id==='sp-print-form'){if(currentForm){const form=$('#sp-doc-form');const v=Object.fromEntries(new FormData(form).entries());printForm(currentForm,v);}return;}if(b.id==='sp-export'){const blob=new Blob([JSON.stringify({version:VERSION,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'});downloadBlob(blob,'semillas_palabras_respaldo_'+today()+'.json');return;}if(b.dataset.openfile||b.dataset.downloadfile){const id=b.dataset.openfile||b.dataset.downloadfile;const files=await dbAll();const x=files.find(z=>z.id===id);if(x){const url=URL.createObjectURL(x.blob);if(b.dataset.openfile){window.open(url,'_blank');}else{const a=document.createElement('a');a.href=url;a.download=x.name;a.click();}setTimeout(()=>URL.revokeObjectURL(url),60000);}return;}if(b.dataset.replacefile){replaceTarget=b.dataset.replacefile;$('#sp-replace-file')?.click();return;}if(b.dataset.removefile){if(confirm('¿Eliminar este archivo adjunto?')){await dbDelete(b.dataset.removefile);loadDocs();}return;}});
-  shadow.addEventListener('submit',async e=>{e.preventDefault();const form=e.target;if(form.id==='sp-record-form'){const key=form.dataset.key;const v=Object.fromEntries(new FormData(form).entries());const id=form.dataset.id||uid(key.slice(0,3).toUpperCase());const old=data[key].find(x=>x.id===id)||{};const item={...old,...v,id,updatedAt:new Date().toISOString()};if(!form.dataset.id)item.createdAt=item.updatedAt;const i=data[key].findIndex(x=>x.id===id);if(i<0)data[key].push(item);else data[key][i]=item;save();go(({participants:'participantes',workshops:'talleres',activities:'actividades',readings:'lecturas',productions:'producciones',allies:'aliados',activities:'actividades',readings:'lecturas',contributions:'finanzas',expenses:'finanzas'}[key])||'panel');return;}
-    if(form.id==='sp-doc-form'){const f=F.find(x=>x.id===form.dataset.form);const v=Object.fromEntries(new FormData(form).entries());const rec={...(currentRecord||{}),id:currentRecord?.id||uid('FORM'),formId:f.id,title:f.title,values:v,date:new Date().toISOString(),status:'Formato generado'};const ix=data.documents.findIndex(x=>x.id===rec.id);if(ix<0)data.documents.push(rec);else data.documents[ix]=rec;currentRecord=rec;save();toast('Borrador del formato guardado');return;}
-    if(form.id==='sp-settings'){Object.assign(data.settings,Object.fromEntries(new FormData(form).entries()));save();return;}
-    if(form.id==='sp-upload'){const fd=new FormData(form),file=fd.get('file');if(!file||file.size>20*1024*1024){toast('Selecciona un archivo de máximo 20 MB.','error');return;}const item={id:uid('FILE'),name:file.name,type:file.type,blob:file,category:fd.get('category'),ownerId:fd.get('ownerId'),status:fd.get('status'),notes:fd.get('notes'),date:new Date().toISOString(),size:file.size};try{await dbPut(item);form.reset();toast('Archivo adjuntado');loadDocs();}catch(err){toast('No fue posible guardar el archivo: '+err.message,'error');}return;}
+  const root = shadow;
+  const navItems = [
+    ['panel', 'Panel'],
+    ['participantes', 'Participantes'],
+    ['talleres', 'Encuentros'],
+    ['actividades', 'Actividades'],
+    ['lecturas', 'Lecturas'],
+    ['producciones', 'Producciones'],
+    ['aliados', 'Aliados'],
+    ['finanzas', 'Aportes y gastos'],
+    ['formatos', '18 formatos'],
+    ['documentos', 'Centro documental'],
+    ['ajustes', 'Identidad y datos'],
+    ['respaldo', 'Respaldo']
+  ];
+
+  function toast(msg, type = 'ok') {
+    let n = $('#sp-toast');
+    if (!n) {
+      n = document.createElement('div');
+      n.id = 'sp-toast';
+      n.style.cssText = 'position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#203b2e;color:white;padding:11px 16px;border-radius:9px;z-index:2147483647;box-shadow:0 5px 20px #0003';
+      host.appendChild(n);
+    }
+    n.textContent = msg;
+    n.style.background = type === 'error' ? '#9b3028' : '#203b2e';
+    n.style.display = 'block';
+    clearTimeout(n._t);
+    n._t = setTimeout(() => { n.style.display = 'none'; }, 2600);
+  }
+
+  function open() { $('#sp-overlay').classList.add('open'); render(); }
+  function close() { $('#sp-overlay').classList.remove('open'); }
+  function go(id) { active = id; render(); }
+
+  function renderNav() {
+    $('#sp-nav').innerHTML = navItems
+      .map(([id, t]) => `<button type="button" data-go="${id}" class="${active === id ? 'on' : ''}">${t}</button>`)
+      .join('');
+  }
+
+  function render() {
+    renderNav();
+    ({
+      panel,
+      participantes: () => listView('participants', 'Participantes', 'Participante'),
+      talleres: () => listView('workshops', 'Encuentros', 'Encuentro'),
+      actividades: () => listView('activities', 'Actividades', 'Actividad'),
+      lecturas: () => listView('readings', 'Lecturas', 'Lectura'),
+      producciones: () => listView('productions', 'Producciones literarias', 'Producción'),
+      aliados: () => listView('allies', 'Aliados', 'Aliado'),
+      finanzas: finance,
+      formatos: formsView,
+      documentos: docsView,
+      ajustes: settingsView,
+      respaldo: backupView
+    }[active] || panel)();
+  }
+
+  function panel() {
+    const counts = [
+      ['Participantes', data.participants.length],
+      ['Encuentros', data.workshops.length],
+      ['Producciones', data.productions.length],
+      ['Documentos adjuntos', data.documents.filter(x => !x.formId).length],
+      ['Formatos oficiales', F.length]
+    ];
+    $('#sp-content').innerHTML = `<h2>Panel de gestión</h2><p class="muted">Administración del piloto comunitario de tres meses, gratuito y presencial.</p><div class="grid">${counts.map(([t, n]) => `<article class="card"><div class="muted">${t}</div><div class="metric">${n}</div></article>`).join('')}</div><div class="notice"><b>Protección de menores:</b> no uses este almacenamiento local para expedientes reales sensibles. La institución anfitriona debe aprobar autorizaciones, protocolo de custodia, emergencias y tratamiento de datos antes de iniciar.</div><div class="grid"><article class="card"><h3>Grupo inicial</h3><p>Exploradores de historias</p><p class="muted">10–15 participantes · 10 a 13 años · tres encuentros mensuales de tres horas.</p></article><article class="card"><h3>Ruta pedagógica</h3><p>1. Descubriendo el poder de las palabras</p><p>2. Imaginando y creando historias</p><p>3. Mi voz también cuenta</p></article><article class="card"><h3>Meta de cierre</h3><p>Muestra literaria y compilación digital de textos con autorización expresa.</p></article></div><div class="toolbar"><button class="btn primary" data-go="formatos">Abrir formatos oficiales</button><button class="btn" data-go="participantes">Registrar participante</button><button class="btn" data-go="documentos">Centro documental</button></div>`;
+  }
+
+  function listView(key, title, singular) {
+    const arr = data[key] || [];
+    $('#sp-content').innerHTML = `<h2>${title}</h2><div class="toolbar"><input class="search" id="sp-filter" placeholder="Buscar ${title.toLowerCase()}..."><button class="btn primary" data-new="${key}">＋ Crear ${singular.toLowerCase()}</button></div><div id="sp-list">${arr.length ? arr.map(x => `<div class="item" data-search="${esc((x.name || x.title || x.topic || x.organization || '') + ' ' + (x.date || x.age || x.status || '') + ' ' + (x.id || ''))}"><div><strong>${esc(x.name || x.title || x.topic || x.organization || 'Registro')}</strong><div class="muted small">${esc(x.date || x.age || x.status || 'Sin fecha')} · ${esc(x.id)}</div></div><div class="actions"><button class="btn" data-edit="${key}" data-id="${x.id}">Editar</button><button class="btn danger" data-delete="${key}" data-id="${x.id}">Eliminar</button></div></div>`).join('') : '<div class="empty">Todavía no hay registros.</div>'}</div>`;
+  }
+
+  function editor(key, id) {
+    const old = id ? (data[key] || []).find(x => x.id === id) || {} : {};
+    const fields = {
+      participants: [['name', 'Nombre', 'text'], ['age', 'Edad', 'number'], ['school', 'Institución educativa', 'text'], ['grade', 'Grado', 'text'], ['guardian', 'Acudiente', 'text'], ['phone', 'Teléfono', 'tel'], ['status', 'Estado', 'select', ['Preinscrito', 'Inscrito', 'En proceso', 'Culminó', 'Retirado']]],
+      workshops: [['topic', 'Tema', 'text'], ['date', 'Fecha', 'date'], ['place', 'Lugar', 'text'], ['objective', 'Objetivo', 'textarea'], ['notes', 'Notas', 'textarea']],
+      activities: [['name', 'Nombre', 'text'], ['workshop', 'Encuentro relacionado', 'text'], ['date', 'Fecha', 'date'], ['description', 'Descripción', 'textarea'], ['responsible', 'Responsable', 'text']],
+      readings: [['title', 'Título', 'text'], ['author', 'Autor', 'text'], ['type', 'Tipo', 'text'], ['date', 'Fecha', 'date'], ['notes', 'Notas', 'textarea']],
+      productions: [['title', 'Título', 'text'], ['author', 'Autor/seudónimo', 'text'], ['genre', 'Género', 'text'], ['date', 'Fecha', 'date'], ['text', 'Texto', 'textarea'], ['permission', 'Estado permiso SP-F04', 'select', ['Pendiente', 'Autorizada', 'No autorizada', 'Revocada']]],
+      allies: [['organization', 'Organización', 'text'], ['contact', 'Contacto', 'text'], ['phone', 'Teléfono', 'tel'], ['contribution', 'Aporte', 'textarea'], ['status', 'Estado', 'select', ['Por contactar', 'En conversación', 'Confirmado', 'No continúa']]],
+      contributions: [['name', 'Aportante', 'text'], ['description', 'Descripción del aporte', 'textarea'], ['value', 'Valor monetario COP', 'number'], ['date', 'Fecha', 'date'], ['kind', 'Tipo', 'select', ['Dinero', 'Especie', 'Tiempo voluntario', 'Otro']]],
+      expenses: [['description', 'Descripción del gasto', 'textarea'], ['real', 'Valor real COP', 'number'], ['date', 'Fecha', 'date'], ['provider', 'Proveedor', 'text'], ['support', 'Soporte', 'text']]
+    };
+    const fs = fields[key] || [];
+    const cancelRoute = ({
+      participants: 'participantes',
+      workshops: 'talleres',
+      activities: 'actividades',
+      readings: 'lecturas',
+      productions: 'producciones',
+      allies: 'aliados',
+      contributions: 'finanzas',
+      expenses: 'finanzas'
+    }[key]) || 'panel';
+    $('#sp-content').innerHTML = `<h2>${id ? 'Editar' : 'Crear'} registro</h2><form id="sp-record-form" data-key="${key}" data-id="${id || ''}"><div class="formgrid">${fs.map(f => field(f[0], f[1], f[2], old[f[0]], f[3])).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-go="${cancelRoute}">Cancelar</button></div></form>`;
+  }
+
+  function field(name, label, type = 'text', value = '', options = [], requiredFlag = false) {
+    const required = requiredFlag || (Array.isArray(options) && options[0] === true);
+    const opts = Array.isArray(options) ? options.filter(x => x !== true) : [];
+    if (type === 'select') {
+      return `<div class="field"><label>${esc(label)}</label><select name="${esc(name)}" ${required ? 'required' : ''}>${opts.map(o => `<option ${String(value) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+    }
+    return `<div class="field ${type === 'textarea' ? 'wide' : ''}"><label>${esc(label)}</label>${type === 'textarea' ? `<textarea name="${esc(name)}">${esc(value || '')}</textarea>` : `<input name="${esc(name)}" type="${type}" value="${esc(value || '')}" ${required ? 'required' : ''}>`}</div>`;
+  }
+
+  function finance() {
+    const total = data.expenses.reduce((a, x) => a + (Number(x.real) || 0), 0);
+    const contrib = data.contributions.reduce((a, x) => a + (Number(x.value) || 0), 0);
+    $('#sp-content').innerHTML = `<h2>Aportes y gastos</h2><div class="grid"><div class="card"><div class="muted">Aportes monetarios registrados</div><div class="metric">$${contrib.toLocaleString('es-CO')}</div></div><div class="card"><div class="muted">Gastos registrados</div><div class="metric">$${total.toLocaleString('es-CO')}</div></div></div><div class="notice">Presupuesto orientativo del piloto: $150.000 COP por encuentro; $450.000 COP por tres encuentros. Registrar aparte el valor estimado de aportes en especie para no duplicar egresos.</div><div class="toolbar"><button class="btn primary" data-new="contributions">Registrar aporte</button><button class="btn" data-new="expenses">Registrar gasto</button></div><h3>Aportes</h3>${data.contributions.map(x => `<div class="item">${esc(x.description || x.name || 'Aporte')} · $${Number(x.value || 0).toLocaleString('es-CO')}</div>`).join('') || '<p class="muted">Sin aportes.</p>'}<h3>Gastos</h3>${data.expenses.map(x => `<div class="item">${esc(x.description || 'Gasto')} · $${Number(x.real || 0).toLocaleString('es-CO')}</div>`).join('') || '<p class="muted">Sin gastos.</p>'}`;
+  }
+
+  function formsView() {
+    const cats = [...new Set(F.map(x => x.cat))];
+    $('#sp-content').innerHTML = `<h2>Paquete documental oficial · 18 formatos</h2><p class="muted">Versión 1.0 · Cada formato puede generarse, editarse, imprimirse o guardarse como PDF desde el diálogo de impresión.</p><div class="notice">Los textos de autorizaciones son modelos de trabajo. Deben ser revisados por la institución anfitriona y por asesoría jurídica antes de recoger datos o firmas. Complete los datos del responsable en Identidad y datos.</div>${cats.map(cat => `<h3>${esc(cat)}</h3><div class="grid">${F.filter(f => f.cat === cat).map(f => `<article class="card"><span class="pill">${f.id}</span><h3>${esc(f.title)}</h3><p class="muted small">${esc(f.intro.slice(0, 130))}${f.intro.length > 130 ? '…' : ''}</p><button class="btn primary" data-form="${f.id}">Generar formato</button></article>`).join('')}</div>`).join('')}`;
+  }
+
+  function generateForm(id, saved) {
+    const f = F.find(x => x.id === id);
+    if (!f) return;
+    currentForm = f;
+    currentRecord = saved || null;
+    const pre = { fecha: today(), date: today(), ...(saved ? saved.values : {}) };
+    $('#sp-content').innerHTML = `<h2>${f.id} · ${esc(f.title)}</h2><p class="muted">${esc(f.intro)}</p><form id="sp-doc-form" data-form="${f.id}">${data.participants.length ? `<div class="field"><label>Precargar datos de un participante (opcional)</label><select id="sp-prefill-participant"><option value="">Seleccionar participante…</option>${data.participants.map(p => `<option value="${esc(p.id)}">${esc(p.name || 'Participante')} · ${esc(p.age || '')}</option>`).join('')}</select></div>` : ''}<div class="formgrid">${f.fields.map(([n, l, t, req, opts]) => field(n, l, t, pre[n] || '', opts || [], !!req)).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar borrador</button><button class="btn" type="button" id="sp-print-form">Imprimir / Guardar PDF</button><button class="btn" type="button" data-go="formatos">Volver al catálogo</button></div></form>`;
+  }
+
+  function printForm(f, values) {
+    const s = data.settings;
+    const fields = f.fields.map(([n, l]) => `<section><b>${esc(l)}</b><div class="answer">${esc(values[n] || '').replace(/\n/g, '<br>') || '&nbsp;'}</div></section>`).join('');
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${f.id} - ${esc(f.title)}</title><style>@page{margin:17mm}body{font:11pt/1.5 Georgia,serif;color:#222}header{text-align:center;border-bottom:3px solid #1f3a2e;padding-bottom:12px;margin-bottom:18px}h1{font-size:20pt;color:#1f3a2e;margin:3px}h2{font-size:15pt;margin:15px 0}small{color:#555}.meta{display:flex;justify-content:space-between;font:9pt Arial;margin-top:12px}.intro{background:#f5f0e6;padding:10px;border-left:4px solid #b85d3b}section{margin:12px 0;break-inside:avoid}section b{font:bold 9pt Arial;color:#37443a}.answer{min-height:24px;border-bottom:1px solid #aaa;padding:4px 0;white-space:normal}.sign{display:flex;gap:35px;margin-top:45px}.sign div{border-top:1px solid #222;flex:1;padding-top:5px;font-size:9pt}.foot{border-top:1px solid #aaa;margin-top:28px;padding-top:8px;font:8pt Arial;color:#555}button{padding:9px 14px}@media print{button{display:none}}</style></head><body><header>${s.logo ? `<div><img src="${esc(s.logo)}" alt="Logo institucional" style="max-width:105px;max-height:75px;object-fit:contain"></div>` : ''}<div><b>${esc(s.organization)}</b></div><h1>${esc(s.project)}</h1><div><i>${esc(s.motto)}</i></div><div>${esc(s.territory)}</div><div class="meta"><span>${f.id} · VERSIÓN ${VERSION}</span><span>Fecha de generación: ${today()}</span></div></header><h2>${esc(f.title)}</h2><p class="intro">${esc(f.intro)}</p>${fields}<div class="sign"><div>Firma / nombre del participante (si aplica)</div><div>Firma del acudiente / responsable</div></div><div class="sign"><div>Revisión institucional</div><div>Fecha</div></div><div class="foot">Documento de trabajo de ${esc(s.organization)}. Uso sujeto a revisión y aprobación institucional. Proteja los datos personales; no distribuir sin autorización. Responsable: ${esc(s.responsible || 'Por completar')} · Contacto: ${esc(s.email || 'Por completar')}</div><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));</script></body></html>`;
+    const w = window.open('', '_blank');
+    if (!w) {
+      toast('Permite ventanas emergentes para imprimir.', 'error');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  }
+
+  function docsView() {
+    $('#sp-content').innerHTML = `<h2>Centro documental</h2><p class="muted">Adjunta documentos escaneados o digitales y asócialos a un registro. El archivo queda almacenado en este navegador.</p><div class="notice">No se cifra ni sincroniza automáticamente. No adjuntes documentos de identidad, historias clínicas ni autorizaciones reales de menores en esta versión de prueba.</div><form id="sp-upload" class="card"><div class="formgrid"><div class="field"><label>Archivo (máximo 20 MB)</label><input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt"></div><div class="field"><label>Categoría</label><select name="category">${['Inscripción', 'Autorización de participación', 'Imagen y video', 'Publicación', 'Emergencias', 'Entrega y recogida', 'Asistencia', 'Seguimiento', 'Producción literaria', 'Evidencia de encuentro', 'Aliados', 'Aportes', 'Gastos', 'Evaluación', 'Otro'].map(x => `<option>${x}</option>`).join('')}</select></div><div class="field"><label>Relacionado con (código o referencia)</label><input name="ownerId" placeholder="Ej. participante / encuentro"></div><div class="field"><label>Estado documental</label><select name="status"><option>Formato generado</option><option>Diligenciado</option><option>Firmado</option><option>Recibido</option><option>Verificado</option><option>Pendiente</option><option>No autorizado</option></select></div><div class="field wide"><label>Observaciones</label><textarea name="notes"></textarea></div></div><button class="btn primary">Adjuntar archivo</button></form><input id="sp-replace-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt" hidden><div id="sp-doc-list" class="card">Cargando documentos…</div>`;
+    loadDocs();
+  }
+
+  async function loadDocs() {
+    try {
+      const files = await dbAll();
+      const savedForms = (data.documents || []).filter(x => x.formId);
+      const mappedFiles = files.map(x => ({
+        id: x.id,
+        name: x.name,
+        category: x.category,
+        ownerId: x.ownerId,
+        status: x.status,
+        notes: x.notes,
+        date: x.date,
+        size: x.size
+      }));
+      data.documents = [...savedForms, ...mappedFiles];
+      save(false);
+      const box = $('#sp-doc-list');
+      if (!box) return;
+      box.innerHTML = (files.length || savedForms.length)
+        ? savedForms.map(x => `<div class="item"><div><strong>${esc(x.formId)} · ${esc(x.title)}</strong><div class="muted small">${esc(x.status)} · ${new Date(x.date).toLocaleDateString('es-CO')}</div></div><div class="actions"><button class="btn" data-viewform="${x.id}">Abrir / editar</button></div></div>`).join('') +
+          files.map(x => `<div class="item"><div><strong>${esc(x.name)}</strong><div class="muted small">${esc(x.category)} · ${esc(x.status)} · ${esc(x.ownerId || 'Sin asociación')} · ${new Date(x.date).toLocaleDateString('es-CO')}</div><div class="small">${esc(x.notes || '')}</div></div><div class="actions"><button class="btn" data-openfile="${x.id}">Abrir</button><button class="btn" data-downloadfile="${x.id}">Descargar</button><button class="btn" data-replacefile="${x.id}">Reemplazar</button><button class="btn danger" data-removefile="${x.id}">Eliminar</button></div></div>`).join('')
+        : '<div class="empty">No hay archivos adjuntos.</div>';
+    } catch (e) {
+      const b = $('#sp-doc-list');
+      if (b) b.textContent = 'No fue posible abrir el almacenamiento de archivos: ' + e.message;
+    }
+  }
+
+  function settingsView() {
+    const s = data.settings;
+    $('#sp-content').innerHTML = `<h2>Identidad y datos del proyecto</h2><form id="sp-settings" class="card"><div class="formgrid">${field('organization', 'Organización', 'text', s.organization)}${field('project', 'Nombre del proyecto', 'text', s.project)}${field('motto', 'Lema', 'text', s.motto)}${field('territory', 'Territorio', 'text', s.territory)}${field('responsible', 'Responsable del tratamiento / contacto institucional', 'text', s.responsible)}${field('email', 'Correo institucional', 'email', s.email)}${field('phone', 'Teléfono institucional', 'tel', s.phone)}${field('logo', 'URL de logo (opcional)', 'url', s.logo)}</div><button class="btn primary">Guardar identidad</button></form><div class="notice">Antes de imprimir autorizaciones, complete responsable y contacto, y valide el texto con la institución anfitriona. La URL del logo se usa solo en los documentos generados.</div>`;
+  }
+
+  function backupView() {
+    $('#sp-content').innerHTML = `<h2>Respaldo y recuperación</h2><p>Exporta o importa los registros y metadatos del proyecto. Los archivos adjuntos de IndexedDB no se incluyen en este JSON.</p><div class="toolbar"><button class="btn primary" id="sp-export">Exportar respaldo JSON</button><label class="btn">Importar respaldo JSON<input id="sp-import" type="file" accept="application/json" hidden></label></div><div class="notice">Guarda el respaldo en un lugar protegido. El JSON puede contener datos personales: no lo compartas por canales públicos.</div>`;
+  }
+
+  shadow.addEventListener('input', e => {
+    if (e.target.id === 'sp-filter') {
+      const q = e.target.value.trim().toLowerCase();
+      const list = $('#sp-list');
+      if (!list) return;
+      const items = list.querySelectorAll('.item');
+      let visible = 0;
+      items.forEach(it => {
+        const match = !q || (it.dataset.search || it.textContent || '').toLowerCase().includes(q);
+        it.style.display = match ? '' : 'none';
+        if (match) visible++;
+      });
+      let emptyEl = list.querySelector('.sp-filter-empty');
+      if (!visible) {
+        if (!emptyEl) {
+          emptyEl = document.createElement('div');
+          emptyEl.className = 'empty sp-filter-empty';
+          emptyEl.textContent = 'No hay resultados que coincidan con la búsqueda.';
+          list.appendChild(emptyEl);
+        }
+      } else if (emptyEl) {
+        emptyEl.remove();
+      }
+    }
   });
-  shadow.addEventListener('change',async e=>{if(e.target.id==='sp-replace-file'&&e.target.files[0]&&replaceTarget){const files=await dbAll();const old=files.find(x=>x.id===replaceTarget);const file=e.target.files[0];if(old&&file.size<=20*1024*1024){await dbPut({...old,name:file.name,type:file.type,blob:file,size:file.size,date:new Date().toISOString()});toast('Archivo reemplazado');loadDocs();}else toast('Archivo no válido o superior a 20 MB.','error');replaceTarget=null;e.target.value='';}if(e.target.id==='sp-prefill-participant'){const p=data.participants.find(x=>x.id===e.target.value);if(p){const form=$('#sp-doc-form');const map={nombre:p.name,menor:p.name,participante:p.name,acudiente:p.guardian,representante:p.guardian,telefono:p.phone,telefono1:p.phone,edad:p.age,institucion:p.school,grado:p.grade};Object.entries(map).forEach(([k,v])=>{const el=form.elements.namedItem(k);if(el&&v&&!el.value)el.value=v;});}}if(e.target.id==='sp-import'&&e.target.files[0]){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.data||!confirm('La importación reemplazará los registros locales de Semillas de Palabras. ¿Continuar?'))return;data={...fresh(),...x.data,settings:{...fresh().settings,...(x.data.settings||{})}};save();render();toast('Respaldo importado');}catch(_){toast('El archivo JSON no es válido.','error');}};r.readAsText(e.target.files[0]);}});
-  function downloadBlob(blob,name){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}
-  $('#sp-launch').addEventListener('click',open);$('#sp-close').addEventListener('click',close);$('#sp-overlay').addEventListener('click',e=>{if(e.target.id==='sp-overlay')close();});
-  window.SP=Object.freeze({__version:VERSION,open,close,go,exportData:()=>JSON.parse(JSON.stringify(data)),formatCount:F.length});
-  console.info('Semillas de Palabras '+VERSION+' cargado en espacio aislado.');
+
+  shadow.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'sp-launch') { open(); return; }
+    if (b.id === 'sp-close') { close(); return; }
+    if (b.dataset.go) { go(b.dataset.go); return; }
+    if (b.dataset.form) { generateForm(b.dataset.form); return; }
+    if (b.dataset.viewform) {
+      const x = data.documents.find(z => z.id === b.dataset.viewform);
+      if (x) generateForm(x.formId, x);
+      return;
+    }
+    if (b.dataset.new) { editor(b.dataset.new); return; }
+    if (b.dataset.edit) { editor(b.dataset.edit, b.dataset.id); return; }
+    if (b.dataset.delete) {
+      if (confirm('¿Eliminar este registro?')) {
+        data[b.dataset.delete] = (data[b.dataset.delete] || []).filter(x => x.id !== b.dataset.id);
+        save();
+        render();
+      }
+      return;
+    }
+    if (b.id === 'sp-print-form') {
+      if (currentForm) {
+        const form = $('#sp-doc-form');
+        const v = Object.fromEntries(new FormData(form).entries());
+        printForm(currentForm, v);
+      }
+      return;
+    }
+    if (b.id === 'sp-export') {
+      const blob = new Blob([JSON.stringify({ version: VERSION, exportedAt: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
+      downloadBlob(blob, 'semillas_palabras_respaldo_' + today() + '.json');
+      return;
+    }
+    if (b.dataset.openfile || b.dataset.downloadfile) {
+      const id = b.dataset.openfile || b.dataset.downloadfile;
+      const files = await dbAll();
+      const x = files.find(z => z.id === id);
+      if (x) {
+        const url = URL.createObjectURL(x.blob);
+        if (b.dataset.openfile) {
+          window.open(url, '_blank');
+        } else {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = x.name;
+          a.click();
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      return;
+    }
+    if (b.dataset.replacefile) {
+      replaceTarget = b.dataset.replacefile;
+      $('#sp-replace-file')?.click();
+      return;
+    }
+    if (b.dataset.removefile) {
+      if (confirm('¿Eliminar este archivo adjunto?')) {
+        await dbDelete(b.dataset.removefile);
+        loadDocs();
+      }
+      return;
+    }
+  });
+
+  shadow.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    if (form.id === 'sp-record-form') {
+      const key = form.dataset.key;
+      const v = Object.fromEntries(new FormData(form).entries());
+      const id = form.dataset.id || uid(key.slice(0, 3).toUpperCase());
+      const arr = data[key] || (data[key] = []);
+      const old = arr.find(x => x.id === id) || {};
+      const item = { ...old, ...v, id, updatedAt: new Date().toISOString() };
+      if (!form.dataset.id) item.createdAt = item.updatedAt;
+      const i = arr.findIndex(x => x.id === id);
+      if (i < 0) arr.push(item);
+      else arr[i] = item;
+      save();
+      go(({
+        participants: 'participantes',
+        workshops: 'talleres',
+        activities: 'actividades',
+        readings: 'lecturas',
+        productions: 'producciones',
+        allies: 'aliados',
+        contributions: 'finanzas',
+        expenses: 'finanzas'
+      }[key]) || 'panel');
+      return;
+    }
+    if (form.id === 'sp-doc-form') {
+      const f = F.find(x => x.id === form.dataset.form);
+      if (!f) return;
+      const v = Object.fromEntries(new FormData(form).entries());
+      const rec = {
+        ...(currentRecord || {}),
+        id: currentRecord?.id || uid('FORM'),
+        formId: f.id,
+        title: f.title,
+        values: v,
+        date: new Date().toISOString(),
+        status: currentRecord?.status || 'Borrador guardado'
+      };
+      const ix = data.documents.findIndex(x => x.id === rec.id);
+      if (ix < 0) data.documents.push(rec);
+      else data.documents[ix] = rec;
+      currentRecord = rec;
+      save();
+      toast('Borrador del formato guardado');
+      return;
+    }
+    if (form.id === 'sp-settings') {
+      Object.assign(data.settings, Object.fromEntries(new FormData(form).entries()));
+      save();
+      return;
+    }
+    if (form.id === 'sp-upload') {
+      const fd = new FormData(form);
+      const file = fd.get('file');
+      if (!file || file.size > 20 * 1024 * 1024) {
+        toast('Selecciona un archivo de máximo 20 MB.', 'error');
+        return;
+      }
+      const item = {
+        id: uid('FILE'),
+        name: file.name,
+        type: file.type,
+        blob: file,
+        category: fd.get('category'),
+        ownerId: fd.get('ownerId'),
+        status: fd.get('status'),
+        notes: fd.get('notes'),
+        date: new Date().toISOString(),
+        size: file.size
+      };
+      try {
+        await dbPut(item);
+        form.reset();
+        toast('Archivo adjuntado');
+        loadDocs();
+      } catch (err) {
+        toast('No fue posible guardar el archivo: ' + err.message, 'error');
+      }
+      return;
+    }
+  });
+
+  shadow.addEventListener('change', async e => {
+    if (e.target.id === 'sp-replace-file' && e.target.files[0] && replaceTarget) {
+      const files = await dbAll();
+      const old = files.find(x => x.id === replaceTarget);
+      const file = e.target.files[0];
+      if (old && file.size <= 20 * 1024 * 1024) {
+        await dbPut({ ...old, name: file.name, type: file.type, blob: file, size: file.size, date: new Date().toISOString() });
+        toast('Archivo reemplazado');
+        loadDocs();
+      } else {
+        toast('Archivo no válido o superior a 20 MB.', 'error');
+      }
+      replaceTarget = null;
+      e.target.value = '';
+    }
+    if (e.target.id === 'sp-prefill-participant') {
+      const p = data.participants.find(x => x.id === e.target.value);
+      if (p) {
+        const form = $('#sp-doc-form');
+        const map = {
+          nombre: p.name,
+          menor: p.name,
+          participante: p.name,
+          acudiente: p.guardian,
+          representante: p.guardian,
+          telefono: p.phone,
+          telefono1: p.phone,
+          edad: p.age,
+          institucion: p.school,
+          grado: p.grade
+        };
+        Object.entries(map).forEach(([k, v]) => {
+          const el = form.elements.namedItem(k);
+          if (el && v && !el.value) el.value = v;
+        });
+      }
+    }
+    if (e.target.id === 'sp-import' && e.target.files[0]) {
+      const r = new FileReader();
+      r.onload = async () => {
+        try {
+          const x = JSON.parse(r.result);
+          if (!x.data || !confirm('La importación reemplazará los registros locales de Semillas de Palabras. ¿Continuar?')) return;
+          data = { ...fresh(), ...x.data, settings: { ...fresh().settings, ...(x.data.settings || {}) } };
+          try { await dbClear(); } catch (_) {}
+          save();
+          render();
+          toast('Respaldo importado');
+        } catch (_) {
+          toast('El archivo JSON no es válido.', 'error');
+        }
+      };
+      r.readAsText(e.target.files[0]);
+      e.target.value = '';
+    }
+  });
+
+  function downloadBlob(blob, name) {
+    const a = document.createElement('a');
+    const u = URL.createObjectURL(blob);
+    a.href = u;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 30000);
+  }
+
+  $('#sp-launch').addEventListener('click', open);
+  $('#sp-close').addEventListener('click', close);
+  $('#sp-overlay').addEventListener('click', e => {
+    if (e.target.id === 'sp-overlay') close();
+  });
+
+  window.SP = Object.freeze({
+    __version: VERSION,
+    open,
+    close,
+    go,
+    exportData: () => JSON.parse(JSON.stringify(data)),
+    formatCount: F.length
+  });
+
+  console.info('Semillas de Palabras ' + VERSION + ' cargado en espacio aislado.');
 })();
+</script>
 </body>
 </html>
