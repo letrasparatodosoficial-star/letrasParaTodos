@@ -12413,6 +12413,175 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     conectarEscuchaRealtimeSesion();
   }
 })();
+  /* ============================================================================
+   SYNC EN TIEMPO REAL PARA "LECTURA POR SESIÓN" Y SESIONES ENTRE DISPOSITIVOS
+   ============================================================================ */
+(() => {
+  if (window.__lptSesionSyncInstalado) return;
+  window.__lptSesionSyncInstalado = true;
+
+  let aplicandoRemoto = false;
+  let ultimoEnvioTs = 0;
+
+  function leerEstadoSesionActual() {
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+    const panel = document.getElementById('lptSessionPanel');
+    const section = document.getElementById('lpt-sesion-lectura-module');
+
+    const campos = {};
+    if (section) {
+      section.querySelectorAll('input, textarea, select').forEach((el) => {
+        const key = el.id || el.name;
+        if (!key) return;
+        campos[key] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+    }
+
+    return {
+      badgeText: badge ? badge.textContent.trim() : '',
+      activeBookText: bookLabel ? bookLabel.textContent.trim() : '',
+      panelOpen: panel ? !panel.hasAttribute('hidden') : false,
+      campos
+    };
+  }
+
+  function aplicarEstadoSesionRemoto(sesionRemota, tsRemoto = 0) {
+    if (!sesionRemota || typeof sesionRemota !== 'object') return;
+    if (tsRemoto && tsRemoto <= ultimoEnvioTs) return;
+
+    aplicandoRemoto = true;
+    try {
+      const badge = document.getElementById('lptSessionCountBadge');
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      const panel = document.getElementById('lptSessionPanel');
+      const toggleBtn = document.getElementById('lptToggleSessionBtn');
+
+      if (badge && typeof sesionRemota.badgeText === 'string' && sesionRemota.badgeText) {
+        if (badge.textContent.trim() !== sesionRemota.badgeText) {
+          badge.textContent = sesionRemota.badgeText;
+        }
+      }
+
+      if (bookLabel && typeof sesionRemota.activeBookText === 'string' && sesionRemota.activeBookText) {
+        if (bookLabel.textContent.trim() !== sesionRemota.activeBookText) {
+          bookLabel.textContent = sesionRemota.activeBookText;
+        }
+      }
+
+      if (panel && typeof sesionRemota.panelOpen === 'boolean') {
+        if (sesionRemota.panelOpen) {
+          panel.removeAttribute('hidden');
+          if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+      }
+
+      if (sesionRemota.campos && typeof sesionRemota.campos === 'object') {
+        const section = document.getElementById('lpt-sesion-lectura-module');
+        if (section) {
+          Object.entries(sesionRemota.campos).forEach(([key, val]) => {
+            const el = section.querySelector(`[id="${CSS.escape(key)}"], [name="${CSS.escape(key)}"]`);
+            if (!el || document.activeElement === el) return;
+            if (el.type === 'checkbox') {
+              el.checked = Boolean(val);
+            } else if (el.value !== String(val ?? '')) {
+              el.value = String(val ?? '');
+            }
+          });
+        }
+      }
+
+      if (tsRemoto) ultimoEnvioTs = tsRemoto;
+    } finally {
+      setTimeout(() => { aplicandoRemoto = false; }, 140);
+    }
+  }
+
+  function emitirCambioSesionNube() {
+    if (aplicandoRemoto) return;
+    const ahora = Date.now();
+    ultimoEnvioTs = ahora;
+    const snapshotSesion = leerEstadoSesionActual();
+
+    try {
+      localStorage.setItem('lpt_sesion_sync_v1', JSON.stringify({
+        sesion: snapshotSesion,
+        updatedAt: ahora
+      }));
+    } catch (_) {}
+
+    try {
+      if (typeof window.sincronizarBitacoraNube === 'function' && typeof state !== 'undefined') {
+        window.sincronizarBitacoraNube({
+          records: state.records || [],
+          files: state.files || [],
+          folders: state.folders || [],
+          collections: state.collections || [],
+          settings: state.settings || {},
+          compilerSelection: state.compilerSelection || [],
+          compilerMeta: state.compilerMeta || {},
+          lptSesionSync: snapshotSesion,
+          sesionUpdatedAt: ahora,
+          savedTimestamp: ahora
+        });
+      }
+    } catch (_) {}
+  }
+
+  function iniciarObservadores() {
+    const target = document.getElementById('lpt-sesion-lectura-module') || document.body;
+
+    const observer = new MutationObserver(() => {
+      if (aplicandoRemoto) return;
+      emitirCambioSesionNube();
+    });
+
+    observer.observe(target, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+
+    target.addEventListener('input', () => {
+      if (!aplicandoRemoto) emitirCambioSesionNube();
+    }, true);
+
+    target.addEventListener('change', () => {
+      if (!aplicandoRemoto) emitirCambioSesionNube();
+    }, true);
+
+    target.addEventListener('click', () => {
+      if (!aplicandoRemoto) setTimeout(emitirCambioSesionNube, 50);
+    }, true);
+
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (dbRef && typeof dbRef.on === 'function') {
+        dbRef.on('value', (snap) => {
+          if (aplicandoRemoto) return;
+          const val = snap.val();
+          if (!val) return;
+          const payload = val.data || val;
+          const ts = Number(payload.sesionUpdatedAt || payload.savedTimestamp || val.updatedAt || 0);
+          if (payload.lptSesionSync) {
+            aplicarEstadoSesionRemoto(payload.lptSesionSync, ts);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarObservadores, { once: true });
+  } else {
+    iniciarObservadores();
+  }
+})();
 </script>
 </body>
 </html>
