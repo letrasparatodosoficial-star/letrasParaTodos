@@ -13296,7 +13296,34 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   } else {
     setTimeout(enlazarEventosYEscucha, 200);
   }
-})();         
+})();
+// Parche seguro para sincronización de lecturas por sesión
+(function () {
+  if (typeof aplicarSesionLecturaDOM !== 'function') return;
+
+  const aplicarOriginal = aplicarSesionLecturaDOM;
+  window.aplicarSesionLecturaDOM = function (snapSesion) {
+    try {
+      if (!snapSesion || typeof snapSesion !== 'object') return;
+      aplicarOriginal(snapSesion);
+
+      // Reaplicar tras un breve tick por si el DOM del módulo terminó de montarse
+      setTimeout(() => {
+        try {
+          if (!document.getElementById('lpt-sesion-lectura-module')) return;
+          const badge = document.getElementById('lptSessionCountBadge');
+          const bookLabel = document.getElementById('lptActiveBookLabel');
+          if (badge && typeof snapSesion.badgeText === 'string' && snapSesion.badgeText) {
+            badge.textContent = snapSesion.badgeText;
+          }
+          if (bookLabel && typeof snapSesion.activeBookText === 'string' && snapSesion.activeBookText) {
+            bookLabel.textContent = snapSesion.activeBookText;
+          }
+        } catch (_) {}
+      }, 220);
+    } catch (_) {}
+  };
+})();
 </script>
 </body>
 </html>
