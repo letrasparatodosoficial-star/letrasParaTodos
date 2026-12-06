@@ -11124,7 +11124,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   })();
 <script>
 /* ============================================================================
-   PARCHE AISLADO — SEMILLAS DE PALABRAS 1.0.1
+   PARCHE AISLADO — SEMILLAS DE PALABRAS 1.0.2
    Pegar COMPLETO antes de </body> en index.html.
    No modifica funciones, variables, navegación, estilos ni almacenamiento de LPT.
    Datos locales: localStorage (metadatos) + IndexedDB (archivos adjuntos).
@@ -11135,12 +11135,18 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   'use strict';
   if (window.SP && window.SP.__version) return;
 
-  const VERSION = '1.0.1';
+  const VERSION = '1.0.2';
   const STORE = 'semillasPalabras_v1';
   const DB_NAME = 'SemillasPalabras_Documentos_v1';
   const DB_STORE = 'adjuntos';
   const $ = (s, r = root) => r.querySelector(s);
-  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
   const uid = (p = 'SP') => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const today = () => new Date().toISOString().slice(0, 10);
   const fresh = () => ({
@@ -11188,7 +11194,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       localStorage.setItem(STORE, JSON.stringify(data));
       if (notify) toast('Cambios guardados');
       return true;
-    } catch (e) {
+    } catch (_) {
       toast('No fue posible guardar. Exporta un respaldo y libera espacio.', 'error');
       return false;
     }
@@ -11280,6 +11286,8 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   host.id = 'sp-isolated-host';
   document.body.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
+  const root = shadow;
+
   shadow.innerHTML = `
     <style>
       :host{all:initial;font-family:Inter,Arial,sans-serif;color:#292b29}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}
@@ -11287,7 +11295,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       #sp-launch span{color:#e6c77d}#sp-overlay{display:none;position:fixed;inset:0;z-index:2147483001;background:#10151299;backdrop-filter:blur(3px)}#sp-overlay.open{display:block}
       .app{position:absolute;inset:3vh 2vw;background:#faf7f2;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 80px #0005;color:#2b2d2f}
       .head{background:#1f3a2e;color:#fff;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}.head h1{font:700 21px Georgia,serif;margin:0}.head small{color:#e6c77d}.head button{background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;padding:8px 12px}
-      .body{display:grid;grid-template-columns:230px 1fr;min-height:0;flex:1}.nav{padding:14px;background:#f0e9dd;border-right:1px solid #dfd6c7;overflow:auto}.nav button{width:100%;text-align:left;padding:10px 12px;margin:2px 0;border:0;border-radius:9px;background:transparent;color:#304236;font-weight:600}.nav button.on,.nav button:hover{background:#1f3a2e;color:white}.content{padding:22px;overflow:auto}.muted{color:#69675f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:#fffdf9;border:1px solid #dfd6c7;border-radius:13px;padding:15px}.card h3{margin:0 0 7px;font:700 17px Georgia,serif;color:#1f3a2e}.metric{font-size:27px;font-weight:800;color:#b85d3b}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.btn{border:1px solid #cfc5b5;background:#fffdf9;color:#263b2f;border-radius:9px;padding:9px 12px;font-weight:650}.btn.primary{background:#1f3a2e;color:white;border-color:#1f3a2e}.btn.danger{color:#9c3027}.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.field label{font-size:13px;font-weight:700;color:#3b443c}.field input,.field textarea,.field select{border:1px solid #cfc8bc;border-radius:8px;padding:9px;background:white;color:#252525;width:100%}.field textarea{min-height:85px;resize:vertical}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.wide{grid-column:1/-1}.pill{display:inline-block;border-radius:99px;background:#eee5d5;padding:4px 8px;font-size:11px;font-weight:700}.item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e8e0d5;padding:12px 2px}.item:last-child{border:0}.item strong{display:block}.empty{padding:25px;text-align:center;color:#777}.notice{background:#fff2d8;border:1px solid #e7ce91;padding:12px;border-radius:10px;font-size:13px;line-height:1.5;margin:12px 0}.success{background:#e7f1e8;border-color:#b9d4bd}.search{max-width:360px;width:100%;padding:9px;border:1px solid #cfc8bc;border-radius:8px}.small{font-size:12px}.actions{display:flex;gap:6px;flex-wrap:wrap}.footer{border-top:1px solid #dfd6c7;padding:9px 18px;font-size:11px;color:#777;display:flex;justify-content:space-between;gap:10px}
+      .body{display:grid;grid-template-columns:230px 1fr;min-height:0;flex:1}.nav{padding:14px;background:#f0e9dd;border-right:1px solid #dfd6c7;overflow:auto}.nav button{width:100%;text-align:left;padding:10px 12px;margin:2px 0;border:0;border-radius:9px;background:transparent;color:#304236;font-weight:600}.nav button.on,.nav button:hover{background:#1f3a2e;color:white}.content{padding:22px;overflow:auto}.muted{color:#69675f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:#fffdf9;border:1px solid #dfd6c7;border-radius:13px;padding:15px}.card h3{margin:0 0 7px;font:700 17px Georgia,serif;color:#1f3a2e}.metric{font-size:27px;font-weight:800;color:#b85d3b}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.btn{border:1px solid #cfc5b5;background:#fffdf9;color:#263b2f;border-radius:9px;padding:9px 12px;font-weight:650}.btn.primary{background:#1f3a2e;color:white;border-color:#1f3a2e}.btn.danger{color:#9c3027}.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.field label{font-size:13px;font-weight:700;color:#3b443c}.field input,.field textarea,.field select{border:1px solid #cfc8bc;border-radius:8px;padding:9px;background:white;color:#252525;width:100%}.field textarea{min-height:85px;resize:vertical}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.wide{grid-column:1/-1}.pill{display:inline-block;border-radius:99px;background:#eee5d5;padding:4px 8px;font-size:11px;font-weight:700}.item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e8e0d5;padding:12px 2px}.item:last-child{border:0}.item strong{display:block}.empty{padding:25px;text-align:center;color:#777}.notice{background:#fff2d8;border:1px solid #e7ce91;padding:12px;border-radius:10px;font-size:13px;line-height:1.5;margin:12px 0}.search{max-width:360px;width:100%;padding:9px;border:1px solid #cfc8bc;border-radius:8px}.small{font-size:12px}.actions{display:flex;gap:6px;flex-wrap:wrap}.footer{border-top:1px solid #dfd6c7;padding:9px 18px;font-size:11px;color:#777;display:flex;justify-content:space-between;gap:10px}
       @media(max-width:760px){.app{inset:0;border-radius:0}.body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.nav{display:flex;gap:5px;overflow:auto;border-right:0;border-bottom:1px solid #dfd6c7;padding:7px}.nav button{white-space:nowrap;width:auto}.content{padding:14px}.formgrid{grid-template-columns:1fr}.wide{grid-column:auto}.head h1{font-size:17px}}
     </style>
     <button id="sp-launch" type="button" aria-label="Abrir Semillas de Palabras"><span>✦</span> Semillas de Palabras</button>
@@ -11308,7 +11316,6 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       </div>
     </section>`;
 
-  const root = shadow;
   const navItems = [
     ['panel', 'Panel'],
     ['participantes', 'Participantes'],
@@ -11380,7 +11387,10 @@ window.sincronizarBitacoraNube = async function (payloadData) {
 
   function listView(key, title, singular) {
     const arr = data[key] || [];
-    $('#sp-content').innerHTML = `<h2>${title}</h2><div class="toolbar"><input class="search" id="sp-filter" placeholder="Buscar ${title.toLowerCase()}..."><button class="btn primary" data-new="${key}">＋ Crear ${singular.toLowerCase()}</button></div><div id="sp-list">${arr.length ? arr.map(x => `<div class="item" data-search="${esc((x.name || x.title || x.topic || x.organization || '') + ' ' + (x.date || x.age || x.status || '') + ' ' + (x.id || ''))}"><div><strong>${esc(x.name || x.title || x.topic || x.organization || 'Registro')}</strong><div class="muted small">${esc(x.date || x.age || x.status || 'Sin fecha')} · ${esc(x.id)}</div></div><div class="actions"><button class="btn" data-edit="${key}" data-id="${x.id}">Editar</button><button class="btn danger" data-delete="${key}" data-id="${x.id}">Eliminar</button></div></div>`).join('') : '<div class="empty">Todavía no hay registros.</div>'}</div>`;
+    $('#sp-content').innerHTML = `<h2>${title}</h2><div class="toolbar"><input class="search" id="sp-filter" placeholder="Buscar ${title.toLowerCase()}..."><button class="btn primary" data-new="${key}">＋ Crear ${singular.toLowerCase()}</button></div><div id="sp-list">${arr.length ? arr.map(x => {
+      const searchable = Object.values(x || {}).filter(v => typeof v === 'string' || typeof v === 'number').join(' ');
+      return `<div class="item" data-search="${esc(searchable)}"><div><strong>${esc(x.name || x.title || x.topic || x.organization || 'Registro')}</strong><div class="muted small">${esc(x.date || x.age || x.status || 'Sin fecha')} · ${esc(x.id)}</div></div><div class="actions"><button class="btn" data-edit="${key}" data-id="${x.id}">Editar</button><button class="btn danger" data-delete="${key}" data-id="${x.id}">Eliminar</button></div></div>`;
+    }).join('') : '<div class="empty">Todavía no hay registros.</div>'}</div>`;
   }
 
   function editor(key, id) {
@@ -11441,7 +11451,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   function printForm(f, values) {
     const s = data.settings;
     const fields = f.fields.map(([n, l]) => `<section><b>${esc(l)}</b><div class="answer">${esc(values[n] || '').replace(/\n/g, '<br>') || '&nbsp;'}</div></section>`).join('');
-    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${f.id} - ${esc(f.title)}</title><style>@page{margin:17mm}body{font:11pt/1.5 Georgia,serif;color:#222}header{text-align:center;border-bottom:3px solid #1f3a2e;padding-bottom:12px;margin-bottom:18px}h1{font-size:20pt;color:#1f3a2e;margin:3px}h2{font-size:15pt;margin:15px 0}small{color:#555}.meta{display:flex;justify-content:space-between;font:9pt Arial;margin-top:12px}.intro{background:#f5f0e6;padding:10px;border-left:4px solid #b85d3b}section{margin:12px 0;break-inside:avoid}section b{font:bold 9pt Arial;color:#37443a}.answer{min-height:24px;border-bottom:1px solid #aaa;padding:4px 0;white-space:normal}.sign{display:flex;gap:35px;margin-top:45px}.sign div{border-top:1px solid #222;flex:1;padding-top:5px;font-size:9pt}.foot{border-top:1px solid #aaa;margin-top:28px;padding-top:8px;font:8pt Arial;color:#555}button{padding:9px 14px}@media print{button{display:none}}</style></head><body><header>${s.logo ? `<div><img src="${esc(s.logo)}" alt="Logo institucional" style="max-width:105px;max-height:75px;object-fit:contain"></div>` : ''}<div><b>${esc(s.organization)}</b></div><h1>${esc(s.project)}</h1><div><i>${esc(s.motto)}</i></div><div>${esc(s.territory)}</div><div class="meta"><span>${f.id} · VERSIÓN ${VERSION}</span><span>Fecha de generación: ${today()}</span></div></header><h2>${esc(f.title)}</h2><p class="intro">${esc(f.intro)}</p>${fields}<div class="sign"><div>Firma / nombre del participante (si aplica)</div><div>Firma del acudiente / responsable</div></div><div class="sign"><div>Revisión institucional</div><div>Fecha</div></div><div class="foot">Documento de trabajo de ${esc(s.organization)}. Uso sujeto a revisión y aprobación institucional. Proteja los datos personales; no distribuir sin autorización. Responsable: ${esc(s.responsible || 'Por completar')} · Contacto: ${esc(s.email || 'Por completar')}</div><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));</script></body></html>`;
+    const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${f.id} - ${esc(f.title)}</title><style>@page{margin:17mm}body{font:11pt/1.5 Georgia,serif;color:#222}header{text-align:center;border-bottom:3px solid #1f3a2e;padding-bottom:12px;margin-bottom:18px}h1{font-size:20pt;color:#1f3a2e;margin:3px}h2{font-size:15pt;margin:15px 0}small{color:#555}.meta{display:flex;justify-content:space-between;font:9pt Arial;margin-top:12px}.intro{background:#f5f0e6;padding:10px;border-left:4px solid #b85d3b}section{margin:12px 0;break-inside:avoid}section b{font:bold 9pt Arial;color:#37443a}.answer{min-height:24px;border-bottom:1px solid #aaa;padding:4px 0;white-space:normal}.sign{display:flex;gap:35px;margin-top:45px}.sign div{border-top:1px solid #222;flex:1;padding-top:5px;font-size:9pt}.foot{border-top:1px solid #aaa;margin-top:28px;padding-top:8px;font:8pt Arial;color:#555}.print-bar{text-align:right;margin-bottom:14px}button{padding:9px 14px;cursor:pointer}@media print{.print-bar,button{display:none}}</style></head><body><div class="print-bar"><button type="button" onclick="window.print()">Imprimir / Guardar PDF</button></div><header>${s.logo ? `<div><img src="${esc(s.logo)}" alt="Logo institucional" style="max-width:105px;max-height:75px;object-fit:contain"></div>` : ''}<div><b>${esc(s.organization)}</b></div><h1>${esc(s.project)}</h1><div><i>${esc(s.motto)}</i></div><div>${esc(s.territory)}</div><div class="meta"><span>${f.id} · VERSIÓN ${VERSION}</span><span>Fecha de generación: ${today()}</span></div></header><h2>${esc(f.title)}</h2><p class="intro">${esc(f.intro)}</p>${fields}<div class="sign"><div>Firma / nombre del participante (si aplica)</div><div>Firma del acudiente / responsable</div></div><div class="sign"><div>Revisión institucional</div><div>Fecha</div></div><div class="foot">Documento de trabajo de ${esc(s.organization)}. Uso sujeto a revisión y aprobación institucional. Proteja los datos personales; no distribuir sin autorización. Responsable: ${esc(s.responsible || 'Por completar')} · Contacto: ${esc(s.email || 'Por completar')}</div><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));<\/script></body></html>`;
     const w = window.open('', '_blank');
     if (!w) {
       toast('Permite ventanas emergentes para imprimir.', 'error');
@@ -11460,6 +11470,8 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   async function loadDocs() {
     try {
       const files = await dbAll();
+      const fileIds = new Set(files.map(x => x.id));
+      const otherDocs = (data.documents || []).filter(x => !x.id || (!x.formId && !fileIds.has(x.id)));
       const savedForms = (data.documents || []).filter(x => x.formId);
       const mappedFiles = files.map(x => ({
         id: x.id,
@@ -11471,7 +11483,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
         date: x.date,
         size: x.size
       }));
-      data.documents = [...savedForms, ...mappedFiles];
+      data.documents = [...savedForms, ...mappedFiles, ...otherDocs];
       save(false);
       const box = $('#sp-doc-list');
       if (!box) return;
