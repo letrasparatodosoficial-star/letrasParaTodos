@@ -12776,6 +12776,152 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     iniciarPersistenciaLectura();
   }
 })();
+              /* ============================================================================
+   PUENTE REALTIME DATABASE PARA SESIONES Y REGISTROS ENTRE DISPOSITIVOS
+   ============================================================================ */
+(() => {
+  if (window.__rtdbPuenteSesionesDispositivos) return;
+  window.__rtdbPuenteSesionesDispositivos = true;
+
+  const RUTA_RTDB = 'bitacoras/marli_bitacora_principal';
+  let aplicandoNube = false;
+  let ultimoTsSync = 0;
+
+  function obtenerDbRef() {
+    try {
+      if (window.firebase && typeof window.firebase.database === 'function') {
+        return window.firebase.database().ref(RUTA_RTDB);
+      }
+      if (window.db && typeof window.db.ref === 'function') {
+        return window.db.ref(RUTA_RTDB);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function fusionarRegistros(locales = [], remotos = []) {
+    const mapa = new Map();
+    [...locales, ...remotos].forEach((r) => {
+      if (!r || !r.id) return;
+      const anterior = mapa.get(r.id);
+      if (!anterior) {
+        mapa.set(r.id, r);
+      } else {
+        const t1 = Date.parse(r.updatedAt || r.createdAt || r.date || 0) || 0;
+        const t2 = Date.parse(anterior.updatedAt || anterior.createdAt || anterior.date || 0) || 0;
+        if (t1 >= t2) mapa.set(r.id, r);
+      }
+    });
+    return Array.from(mapa.values());
+  }
+
+  async function subirSnapshotNube(extraPayload = {}) {
+    if (aplicandoNube) return;
+    const ref = obtenerDbRef();
+    if (!ref || typeof ref.set !== 'function') return;
+
+    const ahora = Date.now();
+    ultimoTsSync = ahora;
+
+    const snapSesion = (() => {
+      try {
+        const raw = localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    })();
+
+    const payload = {
+      records: typeof state !== 'undefined' ? (state.records || []) : [],
+      files: typeof state !== 'undefined' ? (state.files || []) : [],
+      folders: typeof state !== 'undefined' ? (state.folders || []) : [],
+      collections: typeof state !== 'undefined' ? (state.collections || []) : [],
+      settings: typeof state !== 'undefined' ? (state.settings || {}) : {},
+      compilerSelection: typeof state !== 'undefined' ? (state.compilerSelection || []) : [],
+      compilerMeta: typeof state !== 'undefined' ? (state.compilerMeta || {}) : {},
+      lptSesionLecturaPersistente: extraPayload.lptSesionLecturaPersistente || snapSesion,
+      savedTimestamp: ahora,
+      updatedAt: ahora,
+      ...extraPayload
+    };
+
+    try {
+      await ref.set({ data: payload, updatedAt: ahora });
+    } catch (_) {}
+  }
+
+  function aplicarSnapshotNube(val) {
+    if (!val || typeof val !== 'object') return;
+    const payload = val.data || val;
+    const ts = Number(payload.savedTimestamp || payload.sesionLecturaUpdatedAt || val.updatedAt || 0);
+    if (ts && ts <= ultimoTsSync && ultimoTsSync - ts < 300) return;
+
+    aplicandoNube = true;
+    try {
+      if (typeof state !== 'undefined' && Array.isArray(payload.records) && payload.records.length > 0) {
+        const combinados = fusionarRegistros(state.records || [], payload.records);
+        if (combinados.length !== (state.records || []).length || JSON.stringify(combinados) !== JSON.stringify(state.records)) {
+          state.records = combinados;
+          try {
+            localStorage.setItem('mi_bitacora_backup_mirror', JSON.stringify({
+              records: state.records,
+              files: state.files || [],
+              folders: state.folders || [],
+              collections: state.collections || [],
+              settings: state.settings || {},
+              compilerSelection: state.compilerSelection || [],
+              compilerMeta: state.compilerMeta || {},
+              savedTimestamp: ts || Date.now()
+            }));
+          } catch (_) {}
+          if (typeof renderAll === 'function') {
+            renderAll();
+          } else if (typeof renderView === 'function') {
+            renderView();
+          }
+        }
+      }
+
+      if (payload.lptSesionLecturaPersistente) {
+        try {
+          localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', JSON.stringify(payload.lptSesionLecturaPersistente));
+        } catch (_) {}
+        if (typeof window.__lptAplicarSesionDirecta === 'function') {
+          window.__lptAplicarSesionDirecta(payload.lptSesionLecturaPersistente);
+        }
+      }
+
+      if (ts) ultimoTsSync = Math.max(ultimoTsSync, ts);
+    } finally {
+      setTimeout(() => { aplicandoNube = false; }, 160);
+    }
+  }
+
+  const prevSync = window.sincronizarBitacoraNube;
+  window.sincronizarBitacoraNube = function (payload) {
+    if (typeof prevSync === 'function') {
+      try { prevSync.call(this, payload); } catch (_) {}
+    }
+    if (!aplicandoNube) {
+      subirSnapshotNube(payload || {});
+    }
+  };
+
+  function iniciarPuenteRtdb() {
+    const ref = obtenerDbRef();
+    if (!ref || typeof ref.on !== 'function') return;
+
+    ref.once('value').then((snap) => aplicarSnapshotNube(snap.val())).catch(() => {});
+    ref.on('value', (snap) => {
+      if (!aplicandoNube) aplicarSnapshotNube(snap.val());
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(iniciarPuenteRtdb, 250), { once: true });
+  } else {
+    setTimeout(iniciarPuenteRtdb, 250);
+  }
+})();
 </script>
 </body>
 </html>
