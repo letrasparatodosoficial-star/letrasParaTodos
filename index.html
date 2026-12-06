@@ -12582,6 +12582,200 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     iniciarObservadores();
   }
 })();
+                /* ============================================================================
+   PERSISTENCIA Y REHIDRATACIÓN DE SESIÓN DE LECTURA AL REFRESCAR
+   ============================================================================ */
+(() => {
+  if (window.__lptPersistenciaSesionLectura) return;
+  window.__lptPersistenciaSesionLectura = true;
+
+  const STORAGE_KEY = 'lpt_sesiones_lectura_persistentes_v1';
+  let restaurando = false;
+  let ultimoTs = 0;
+
+  function recolectarDatosSesionLectura() {
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    const panel = document.getElementById('lptSessionPanel');
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+
+    const campos = {};
+    if (section) {
+      section.querySelectorAll('input, textarea, select').forEach((el) => {
+        const key = el.id || el.name;
+        if (!key) return;
+        campos[key] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+    }
+
+    const sesionesRenderizadas = [];
+    if (section) {
+      section.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session').forEach((item) => {
+        sesionesRenderizadas.push(item.outerHTML);
+      });
+    }
+
+    return {
+      campos,
+      badgeText: badge ? badge.textContent.trim() : '',
+      activeBookText: bookLabel ? bookLabel.textContent.trim() : '',
+      panelOpen: panel ? !panel.hasAttribute('hidden') : false,
+      sesionesRenderizadas,
+      updatedAt: Date.now()
+    };
+  }
+
+  function guardarPersistenciaLectura(enviarNube = true) {
+    if (restaurando) return;
+    const payload = recolectarDatosSesionLectura();
+    ultimoTs = payload.updatedAt;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+
+    if (enviarNube) {
+      try {
+        if (typeof window.sincronizarBitacoraNube === 'function' && typeof state !== 'undefined') {
+          window.sincronizarBitacoraNube({
+            records: state.records || [],
+            files: state.files || [],
+            folders: state.folders || [],
+            collections: state.collections || [],
+            settings: state.settings || {},
+            compilerSelection: state.compilerSelection || [],
+            compilerMeta: state.compilerMeta || {},
+            lptSesionLecturaPersistente: payload,
+            sesionLecturaUpdatedAt: payload.updatedAt,
+            savedTimestamp: payload.updatedAt
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  function aplicarPersistenciaLectura(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return;
+    const ts = Number(snapshot.updatedAt || 0);
+    if (ts && ts < ultimoTs && ultimoTs - ts < 500) return;
+
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    if (!section) return;
+
+    restaurando = true;
+    try {
+      const panel = document.getElementById('lptSessionPanel');
+      const toggleBtn = document.getElementById('lptToggleSessionBtn');
+      const badge = document.getElementById('lptSessionCountBadge');
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+
+      if (snapshot.campos && typeof snapshot.campos === 'object') {
+        Object.entries(snapshot.campos).forEach(([key, val]) => {
+          const el = section.querySelector(`[id="${CSS.escape(key)}"], [name="${CSS.escape(key)}"]`);
+          if (!el || document.activeElement === el) return;
+          if (el.type === 'checkbox') {
+            el.checked = Boolean(val);
+          } else {
+            const nextVal = String(val ?? '');
+            if (el.value !== nextVal) {
+              el.value = nextVal;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
+        });
+      }
+
+      if (badge && snapshot.badgeText && badge.textContent.trim() !== snapshot.badgeText) {
+        badge.textContent = snapshot.badgeText;
+      }
+
+      if (bookLabel && snapshot.activeBookText && bookLabel.textContent.trim() !== snapshot.activeBookText) {
+        bookLabel.textContent = snapshot.activeBookText;
+      }
+
+      if (panel && typeof snapshot.panelOpen === 'boolean') {
+        if (snapshot.panelOpen) {
+          panel.removeAttribute('hidden');
+          if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+      }
+
+      if (Array.isArray(snapshot.sesionesRenderizadas) && snapshot.sesionesRenderizadas.length > 0) {
+        const cont = section.querySelector('[data-sessions-list], #lptSessionsList, .lpt-sessions-list');
+        if (cont && cont.children.length === 0) {
+          cont.innerHTML = snapshot.sesionesRenderizadas.join('');
+        }
+      }
+
+      if (ts) ultimoTs = Math.max(ultimoTs, ts);
+    } finally {
+      setTimeout(() => { restaurando = false; }, 160);
+    }
+  }
+
+  function leerLocalGuardado() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function iniciarPersistenciaLectura() {
+    const localSnap = leerLocalGuardado();
+    if (localSnap) {
+      aplicarPersistenciaLectura(localSnap);
+      setTimeout(() => aplicarPersistenciaLectura(leerLocalGuardado()), 400);
+      setTimeout(() => aplicarPersistenciaLectura(leerLocalGuardado()), 1200);
+    }
+
+    const section = document.getElementById('lpt-sesion-lectura-module') || document.body;
+
+    const obs = new MutationObserver(() => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    });
+    obs.observe(section, { childList: true, subtree: true, characterData: true });
+
+    section.addEventListener('input', () => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    }, true);
+
+    section.addEventListener('change', () => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    }, true);
+
+    section.addEventListener('click', () => {
+      if (!restaurando) setTimeout(() => guardarPersistenciaLectura(true), 80);
+    }, true);
+
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (dbRef && typeof dbRef.on === 'function') {
+        dbRef.on('value', (snap) => {
+          if (restaurando) return;
+          const val = snap.val();
+          if (!val) return;
+          const payload = val.data || val;
+          if (payload.lptSesionLecturaPersistente) {
+            aplicarPersistenciaLectura(payload.lptSesionLecturaPersistente);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarPersistenciaLectura, { once: true });
+  } else {
+    iniciarPersistenciaLectura();
+  }
+})();
 </script>
 </body>
 </html>
