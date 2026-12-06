@@ -13752,6 +13752,76 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     } catch (_) {}
   }, 600);
 })();
+  /* ============================================================================
+   PARCHE DIRECTO — INYECTAR lptSesionLecturaPersistente EN STATE Y DATA (RTDB)
+   ============================================================================ */
+(() => {
+  if (window.__lptInjectStateSesionesRTDB) return;
+  window.__lptInjectStateSesionesRTDB = true;
+
+  function sincronizarEstadoConSnapshot() {
+    try {
+      const snap = window.__lptUltimoSnapshotSesiones || (() => {
+        try {
+          const raw = localStorage.getItem('lpt_sync_sesiones_rtdb_v2') || localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
+          return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+          return null;
+        }
+      })();
+
+      if (!snap || typeof snap !== 'object') return null;
+
+      if (typeof state !== 'undefined' && state && typeof state === 'object') {
+        state.lptSesionLecturaPersistente = snap;
+      }
+      window.lptSesionLecturaPersistente = snap;
+      return snap;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (typeof window.persistAllState === 'function' && !window.persistAllState.__lptSesionesStateWrap) {
+    const persistOrig = window.persistAllState;
+    window.persistAllState = async function (...args) {
+      sincronizarEstadoConSnapshot();
+      const res = await persistOrig.apply(this, args);
+      const snap = sincronizarEstadoConSnapshot();
+      if (snap && typeof window.sincronizarBitacoraNube === 'function') {
+        try {
+          window.sincronizarBitacoraNube({ lptSesionLecturaPersistente: snap });
+        } catch (_) {}
+      }
+      return res;
+    };
+    window.persistAllState.__lptSesionesStateWrap = true;
+  }
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    if (
+      txt.includes('guardar sesión') ||
+      txt.includes('guardar sesion') ||
+      txt.includes('guardar e integrar') ||
+      txt.includes('nueva sesión de lectura') ||
+      txt.includes('nueva sesion de lectura')
+    ) {
+      setTimeout(() => {
+        sincronizarEstadoConSnapshot();
+        if (typeof window.persistAllState === 'function') {
+          window.persistAllState();
+        }
+      }, 300);
+    }
+  }, true);
+
+  setTimeout(() => {
+    sincronizarEstadoConSnapshot();
+  }, 700);
+})();
 </script>
 </body>
 </html>
