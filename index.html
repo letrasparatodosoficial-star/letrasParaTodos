@@ -13362,6 +13362,123 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     } catch (_) {}
   };
 })();
+  /* ============================================================================
+   PARCHE DEFINITIVO — REHIDRATACIÓN COMPLETA DE SESIONES EN "LECTURA POR SESIÓN"
+   ============================================================================ */
+(() => {
+  if (window.__lptParcheDefinitivoSesiones) return;
+  window.__lptParcheDefinitivoSesiones = true;
+
+  function extraerHtmlSesiones(snap) {
+    if (!snap || typeof snap !== 'object') return [];
+    if (Array.isArray(snap.sesionesRenderizadas) && snap.sesionesRenderizadas.length > 0) {
+      return snap.sesionesRenderizadas.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    }
+    if (Array.isArray(snap.items) && snap.items.length > 0) {
+      return snap.items.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    }
+    return [];
+  }
+
+  function buscarContenedorSesiones(seccion) {
+    if (!seccion) return null;
+    const existentes = seccion.querySelector('[data-session-item], .lpt-session-item, .lpt-saved-session');
+    if (existentes && existentes.parentElement) {
+      return existentes.parentElement;
+    }
+    const candidatos = seccion.querySelectorAll('#lptSessionPanel ul, #lptSessionPanel div, .lpt-sessions-list, .sessions-list, ul');
+    for (let i = 0; i < candidatos.length; i += 1) {
+      const el = candidatos[i];
+      if (el && el.id !== 'lptSessionPanel' && el.children.length === 0) {
+        return el;
+      }
+    }
+    return document.getElementById('lptSessionPanel') || seccion;
+  }
+
+  function rehidratarSesionesEnDOM(snap) {
+    try {
+      if (!snap || typeof snap !== 'object') return;
+      const seccion = document.getElementById('lpt-sesion-lectura-module');
+      if (!seccion) return;
+
+      const htmlSesiones = extraerHtmlSesiones(snap);
+      if (htmlSesiones.length > 0) {
+        const actuales = seccion.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session');
+        const contenedor = buscarContenedorSesiones(seccion);
+        if (contenedor && actuales.length < htmlSesiones.length) {
+          const temp = document.createElement('div');
+          temp.innerHTML = htmlSesiones.join('');
+          const nuevosNodos = Array.from(temp.children);
+          if (nuevosNodos.length > 0) {
+            actuales.forEach((nodo) => nodo.remove());
+            nuevosNodos.forEach((nodo) => contenedor.appendChild(nodo));
+          }
+        }
+      }
+
+      const badge = document.getElementById('lptSessionCountBadge');
+      if (badge) {
+        if (typeof snap.badgeText === 'string' && snap.badgeText.trim() !== '') {
+          badge.textContent = snap.badgeText.trim();
+        } else if (htmlSesiones.length > 0) {
+          badge.textContent = `${htmlSesiones.length} ${htmlSesiones.length === 1 ? 'sesión' : 'sesiones'}`;
+        }
+      }
+
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      if (bookLabel && typeof snap.activeBookText === 'string' && snap.activeBookText.trim() !== '') {
+        bookLabel.textContent = snap.activeBookText.trim();
+      }
+
+      if (snap.campos && typeof snap.campos === 'object') {
+        Object.entries(snap.campos).forEach(([clave, valor]) => {
+          if (!clave) return;
+          const selector = `[id="${String(clave).replace(/"/g, '\\"')}"]`;
+          const el = seccion.querySelector(selector);
+          if (!el || document.activeElement === el) return;
+          if (el.type === 'checkbox') {
+            el.checked = Boolean(valor);
+          } else if (typeof valor === 'string' && el.value !== valor) {
+            el.value = valor;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  function envolverFuncionGlobal(nombreFn) {
+    const fnOriginal = window[nombreFn];
+    if (typeof fnOriginal !== 'function' || fnOriginal.__envueltaParcheDefinitivo) return;
+    const fnEnvuelta = function (...args) {
+      const res = fnOriginal.apply(this, args);
+      const candidatoSnap = args && args[0] && typeof args[0] === 'object'
+        ? (args[0].lptSesionLecturaPersistente || args[0])
+        : null;
+      if (candidatoSnap && typeof candidatoSnap === 'object') {
+        rehidratarSesionesEnDOM(candidatoSnap);
+        setTimeout(() => rehidratarSesionesEnDOM(candidatoSnap), 350);
+      }
+      return res;
+    };
+    fnEnvuelta.__envueltaParcheDefinitivo = true;
+    window[nombreFn] = fnEnvuelta;
+  }
+
+  ['aplicarSesionLecturaDOM', 'aplicarEstadoSesionRemoto', 'aplicarPersistenciaLectura'].forEach(envolverFuncionGlobal);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      try {
+        const raw = localStorage.getItem('lpt_sesiones_lectura_persistentes_v1') || localStorage.getItem('lpt_sesion_lectura_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          rehidratarSesionesEnDOM(parsed);
+        }
+      } catch (_) {}
+    }, 500);
+  });
+})();
 </script>
 </body>
 </html>
