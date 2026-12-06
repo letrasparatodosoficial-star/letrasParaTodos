@@ -2200,12 +2200,8 @@ function startNewReadingSession() {
   if (typeof renderNavigation === 'function') {
     renderNavigation();
   }
-  }
   if (typeof renderActiveView === 'function') {
     renderActiveView();
-  }
-  if (typeof persistAllState === 'function') {
-    persistAllState();
   }
 }
     /* ============================================================================
