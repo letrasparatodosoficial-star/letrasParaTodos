@@ -12233,6 +12233,186 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     syncNow: () => saveAll(true)
   });
 })();
+      /* ============================================================================
+   SINCRONIZACIÓN DE SESIONES ACTIVAS ENTRE DISPOSITIVOS (AÑADIDO LIMPIO)
+   ============================================================================ */
+(() => {
+  if (window.__syncSesionesActivasInstalado) return;
+  window.__syncSesionesActivasInstalado = true;
+
+  let aplicandoRemotoSesion = false;
+
+  function obtenerTimestampRemoto(obj) {
+    if (!obj || typeof obj !== 'object') return 0;
+    const candidatos = [
+      obj.sessionUpdatedAt,
+      obj.savedTimestamp,
+      obj.updatedAt,
+      obj.lastModified
+    ];
+    for (const val of candidatos) {
+      if (typeof val === 'number' && !Number.isNaN(val)) return val;
+      if (typeof val === 'string') {
+        const parsed = Date.parse(val);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+    }
+    return 0;
+  }
+
+  function refrescarVistaSesion() {
+    try {
+      if (typeof renderAll === 'function') {
+        renderAll();
+        return;
+      }
+      if (typeof renderView === 'function') {
+        renderView();
+        return;
+      }
+      if (typeof navigateTo === 'function' && typeof state !== 'undefined' && state.activeModule) {
+        navigateTo(state.activeModule, state.activeSession || null);
+      }
+    } catch (_) {}
+  }
+
+  function aplicarEstadoSesionRemoto(remoto) {
+    if (!remoto || typeof remoto !== 'object' || typeof state === 'undefined') return;
+    const tsRemoto = obtenerTimestampRemoto(remoto);
+    const tsLocal = Number(window.__ultimoTimestampSesionLocal || 0);
+    if (tsRemoto && tsRemoto < tsLocal) return;
+
+    const nuevoModulo = remoto.activeModule || (remoto.sessionState && remoto.sessionState.activeModule);
+    const nuevaSesion = Object.prototype.hasOwnProperty.call(remoto, 'activeSession')
+      ? remoto.activeSession
+      : (remoto.sessionState ? remoto.sessionState.activeSession : undefined);
+
+    let huboCambio = false;
+    if (nuevoModulo && state.activeModule !== nuevoModulo) {
+      state.activeModule = nuevoModulo;
+      huboCambio = true;
+    }
+    if (nuevaSesion !== undefined && state.activeSession !== nuevaSesion) {
+      state.activeSession = nuevaSesion;
+      huboCambio = true;
+    }
+
+    if (huboCambio) {
+      aplicandoRemotoSesion = true;
+      try {
+        window.__ultimoTimestampSesionLocal = tsRemoto || Date.now();
+        refrescarVistaSesion();
+      } finally {
+        setTimeout(() => { aplicandoRemotoSesion = false; }, 150);
+      }
+    }
+  }
+
+  // Envolver persistAllState para adjuntar activeModule y activeSession sin modificar su lógica interna
+  if (typeof window.persistAllState === 'function') {
+    const persistOriginal = window.persistAllState;
+    window.persistAllState = async function (...args) {
+      if (!aplicandoRemotoSesion && typeof state !== 'undefined') {
+        const ahora = Date.now();
+        window.__ultimoTimestampSesionLocal = ahora;
+        state.sessionUpdatedAt = ahora;
+      }
+      return await persistOriginal.apply(this, args);
+    };
+  }
+
+  // Interceptar envío a la nube para asegurar que vaya activeModule y activeSession
+  const syncFnOriginal = window.sincronizarBitacoraNube;
+  window.sincronizarBitacoraNube = function (payload) {
+    const enriquecido = Object.assign({}, payload || {});
+    if (typeof state !== 'undefined') {
+      if (!enriquecido.activeModule) enriquecido.activeModule = state.activeModule;
+      if (enriquecido.activeSession === undefined) enriquecido.activeSession = state.activeSession;
+      enriquecido.sessionUpdatedAt = enriquecido.sessionUpdatedAt || window.__ultimoTimestampSesionLocal || Date.now();
+    }
+    if (typeof syncFnOriginal === 'function') {
+      return syncFnOriginal.call(this, enriquecido);
+    }
+  };
+
+  // Escuchar cambios en Firebase Realtime Database si está disponible en la página
+  function conectarEscuchaRealtimeSesion() {
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (!dbRef || typeof dbRef.on !== 'function') return;
+
+      dbRef.on('value', (snap) => {
+        if (aplicandoRemotoSesion) return;
+        const val = snap.val();
+        if (!val) return;
+        aplicarEstadoSesionRemoto(val.data || val);
+      });
+    } catch (_) {}
+  }
+
+  // Sincronizar al cambiar de sesión mediante clics en pestañas o navegación
+  document.addEventListener('click', (ev) => {
+    const target = ev.target && ev.target.closest
+      ? ev.target.closest('[data-session-id], [onclick*="selectSession"], [onclick*="navigateTo"], #session-tabs-bar button')
+      : null;
+    if (!target || aplicandoRemotoSesion) return;
+
+    setTimeout(() => {
+      if (typeof state === 'undefined') return;
+      const ahora = Date.now();
+      window.__ultimoTimestampSesionLocal = ahora;
+      state.sessionUpdatedAt = ahora;
+      if (typeof window.sincronizarBitacoraNube === 'function') {
+        window.sincronizarBitacoraNube({
+          records: state.records || [],
+          files: state.files || [],
+          folders: state.folders || [],
+          collections: state.collections || [],
+          settings: state.settings || {},
+          compilerSelection: state.compilerSelection || [],
+          compilerMeta: state.compilerMeta || {},
+          activeModule: state.activeModule,
+          activeSession: state.activeSession,
+          sessionUpdatedAt: ahora,
+          savedTimestamp: ahora
+        });
+      }
+    }, 60);
+  }, true);
+
+  window.sincronizarSesionDispositivos = function () {
+    if (typeof state === 'undefined') return;
+    const ahora = Date.now();
+    window.__ultimoTimestampSesionLocal = ahora;
+    state.sessionUpdatedAt = ahora;
+    if (typeof window.sincronizarBitacoraNube === 'function') {
+      window.sincronizarBitacoraNube({
+        records: state.records || [],
+        files: state.files || [],
+        folders: state.folders || [],
+        collections: state.collections || [],
+        settings: state.settings || {},
+        compilerSelection: state.compilerSelection || [],
+        compilerMeta: state.compilerMeta || {},
+        activeModule: state.activeModule,
+        activeSession: state.activeSession,
+        sessionUpdatedAt: ahora,
+        savedTimestamp: ahora
+      });
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', conectarEscuchaRealtimeSesion, { once: true });
+  } else {
+    conectarEscuchaRealtimeSesion();
+  }
+})();
 </script>
 </body>
 </html>
