@@ -13324,6 +13324,44 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     } catch (_) {}
   };
 })();
+  // Rehidratación segura de sesiones e ítems en Lectura por Sesión
+(function () {
+  if (typeof window.aplicarSesionLecturaDOM !== 'function') return;
+
+  const aplicarConRehidratacion = window.aplicarSesionLecturaDOM;
+  window.aplicarSesionLecturaDOM = function (snapSesion) {
+    try {
+      if (!snapSesion || typeof snapSesion !== 'object') return;
+      aplicarConRehidratacion(snapSesion);
+
+      setTimeout(() => {
+        try {
+          const seccion = document.getElementById('lpt-sesion-lectura-module');
+          if (!seccion) return;
+
+          const badge = document.getElementById('lptSessionCountBadge');
+          const items = Array.isArray(snapSesion.items) ? snapSesion.items : [];
+          if (badge && items.length > 0 && (!badge.textContent || badge.textContent.trim() === '0')) {
+            badge.textContent = `${items.length} ${items.length === 1 ? 'sesión' : 'sesiones'}`;
+          }
+
+          if (snapSesion.campos && typeof snapSesion.campos === 'object') {
+            Object.entries(snapSesion.campos).forEach(([clave, valor]) => {
+              if (!clave || typeof CSS === 'undefined' || typeof CSS.escape !== 'function') return;
+              const el = seccion.querySelector(`[id="${CSS.escape(clave)}"], [name="${CSS.escape(clave)}"]`);
+              if (!el || document.activeElement === el) return;
+              if (el.type === 'checkbox') {
+                el.checked = Boolean(valor);
+              } else if (typeof valor === 'string' && el.value !== valor) {
+                el.value = valor;
+              }
+            });
+          }
+        } catch (_) {}
+      }, 450);
+    } catch (_) {}
+  };
+})();
 </script>
 </body>
 </html>
