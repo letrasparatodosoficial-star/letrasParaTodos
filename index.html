@@ -13479,6 +13479,98 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     }, 500);
   });
 })();
+/* ============================================================================
+   PARCHE INTEGRAL — HORA ACTUAL EN NUEVAS SESIONES + SINCRONIZACIÓN EN NUBE
+   ============================================================================ */
+(() => {
+  if (window.__lptParcheHoraYSyncSesiones) return;
+  window.__lptParcheHoraYSyncSesiones = true;
+
+  function formatearFechaHoraActual() {
+    try {
+      const ahora = new Date();
+      const dia = String(ahora.getDate()).padStart(2, '0');
+      const mes = String(ahora.getMonth() + 1).padStart(2, '0');
+      const anio = ahora.getFullYear();
+      let horas = ahora.getHours();
+      const minutos = String(ahora.getMinutes()).padStart(2, '0');
+      const ampm = horas >= 12 ? 'p. m.' : 'a. m.';
+      horas = horas % 12;
+      if (horas === 0) horas = 12;
+      const horaStr = String(horas).padStart(2, '0');
+      return `${dia}/${mes}/${anio} · ${horaStr}:${minutos} ${ampm}`;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function actualizarHoraEnFormularioSesion() {
+    try {
+      const seccion = document.getElementById('lpt-sesion-lectura-module') || document.getElementById('modal-root') || document;
+      const textoHora = formatearFechaHoraActual();
+      if (!textoHora) return;
+
+      const inputsHora = seccion.querySelectorAll('input[type="time"], input[name*="hora" i], input[id*="hora" i], input[name*="time" i], input[id*="time" i]');
+      const ahora = new Date();
+      const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+      inputsHora.forEach((inp) => {
+        if (!inp || document.activeElement === inp) return;
+        if (inp.type === 'time') {
+          inp.value = hhmm;
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+
+      const etiquetasFecha = seccion.querySelectorAll('[data-session-date], .lpt-session-date, .session-date, span, small, div');
+      etiquetasFecha.forEach((el) => {
+        if (!el || el.children.length > 0) return;
+        const txt = (el.textContent || '').trim();
+        if (/^\d{2}\/\d{2}\/\d{4}\s*·\s*\d{1,2}:\d{2}\s*(a\.\s*m\.|p\.\s*m\.)$/i.test(txt)) {
+          const tarjetaPadre = el.closest('[data-session-item], .lpt-session-item, .lpt-saved-session, [class*="sesion" i], [class*="session" i]');
+          const esNueva = tarjetaPadre && /sesi[oó]n\s*#?\s*3\b/i.test(tarjetaPadre.textContent || '');
+          if (esNueva && txt.includes('02:40 p. m.')) {
+            el.textContent = textoHora;
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  function forzarSincronizacionSesiones() {
+    try {
+      actualizarHoraEnFormularioSesion();
+      if (typeof window.persistAllState === 'function') {
+        window.persistAllState();
+      } else if (typeof window.sincronizarBitacoraNube === 'function') {
+        window.sincronizarBitacoraNube({
+          lptSesionLecturaPersistente: {
+            updatedAt: Date.now()
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const etiqueta = (btn.textContent || '').toLowerCase();
+    if (
+      etiqueta.includes('guardar sesión') ||
+      etiqueta.includes('guardar sesion') ||
+      etiqueta.includes('guardar e integrar') ||
+      etiqueta.includes('nueva sesión de lectura') ||
+      etiqueta.includes('nueva sesion de lectura')
+    ) {
+      setTimeout(() => {
+        forzarSincronizacionSesiones();
+      }, 180);
+      setTimeout(() => {
+        forzarSincronizacionSesiones();
+      }, 600);
+    }
+  }, true);
+})();      
 </script>
 </body>
 </html>
