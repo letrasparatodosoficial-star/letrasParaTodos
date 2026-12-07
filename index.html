@@ -13571,6 +13571,102 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     }
   }, true);
 })();
+/* ============================================================================
+   PARCHE RECEPTOR — RECONSTRUIR SESIONES DESDE lptSesionLecturaPersistente
+   ============================================================================ */
+(() => {
+  if (window.__lptReceptorSesionesRTDB) return;
+  window.__lptReceptorSesionesRTDB = true;
+
+  function construirTarjetaFallback(sesion, idx) {
+    const num = sesion && sesion.numero ? sesion.numero : (idx + 1);
+    const titulo = (sesion && sesion.titulo) ? sesion.titulo : `Sesión #${num}`;
+    const fecha = (sesion && sesion.fecha) ? sesion.fecha : '';
+    const tramo = (sesion && sesion.tramo) ? sesion.tramo : 'No especificado';
+    const estado = (sesion && sesion.estado) ? sesion.estado : 'Leyendo';
+    const sintesis = (sesion && sesion.sintesis) ? sesion.sintesis : '';
+
+    return `
+      <div class="lpt-saved-session p-3 rounded-xl border space-y-1.5" data-session-item="true" data-session-id="${String(sesion && sesion.id ? sesion.id : 'sesion_' + num).replace(/"/g, '&quot;')}">
+        <div class="flex items-center justify-between gap-2">
+          <strong class="text-sm">${String(titulo).replace(/</g, '&lt;')}</strong>
+          <span class="text-xs opacity-75">${String(fecha).replace(/</g, '&lt;')}</span>
+        </div>
+        <div class="text-xs opacity-80">Tramo: ${String(tramo).replace(/</g, '&lt;')} · Estado: ${String(estado).replace(/</g, '&lt;')}</div>
+        ${sintesis ? `<div class="text-xs">Síntesis: ${String(sintesis).replace(/</g, '&lt;')}</div>` : ''}
+      </div>
+    `.trim();
+  }
+
+  function aplicarRemotoEnDispositivo(datos) {
+    try {
+      const snap = (datos && datos.lptSesionLecturaPersistente) ||
+        (datos && datos.data && datos.data.lptSesionLecturaPersistente) ||
+        (datos && datos.sesiones ? datos : null);
+      if (!snap || typeof snap !== 'object') return;
+
+      try {
+        localStorage.setItem('lpt_sync_sesiones_rtdb_v2', JSON.stringify(snap));
+        localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', JSON.stringify(snap));
+        window.__lptUltimoSnapshotSesiones = snap;
+      } catch (_) {}
+
+      const seccion = document.getElementById('lpt-sesion-lectura-module');
+      if (!seccion) return;
+
+      const sesionesArr = Array.isArray(snap.sesiones) ? snap.sesiones : [];
+      const htmlList = sesionesArr.map((s, i) => (s && typeof s.html === 'string' && s.html.trim()) ? s.html : construirTarjetaFallback(s, i));
+
+      if (htmlList.length > 0) {
+        const actuales = seccion.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session');
+        if (actuales.length < htmlList.length) {
+          const destino = seccion.querySelector('[data-sessions-list], .lpt-sessions-list, #lptSessionPanel') || seccion;
+          const temp = document.createElement('div');
+          temp.innerHTML = htmlList.join('');
+          actuales.forEach((n) => n.remove());
+          Array.from(temp.children).forEach((n) => destino.appendChild(n));
+        }
+      }
+
+      const badge = document.getElementById('lptSessionCountBadge');
+      if (badge) {
+        if (typeof snap.badgeText === 'string' && snap.badgeText.trim()) {
+          badge.textContent = snap.badgeText.trim();
+        } else if (sesionesArr.length > 0) {
+          badge.textContent = `${sesionesArr.length} ${sesionesArr.length === 1 ? 'sesión' : 'sesiones'}`;
+        }
+      }
+
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      if (bookLabel && typeof snap.activeBookText === 'string' && snap.activeBookText.trim()) {
+        bookLabel.textContent = snap.activeBookText.trim();
+      }
+    } catch (_) {}
+  }
+
+  ['aplicarEstadoDesdeNube', 'aplicarEstadoSesionRemoto', 'aplicarSesionLecturaDOM'].forEach((fnName) => {
+    const orig = window[fnName];
+    if (typeof orig === 'function' && !orig.__lptReceptorWrap) {
+      const wrapped = function (...args) {
+        const r = orig.apply(this, args);
+        if (args && args[0]) {
+          aplicarRemotoEnDispositivo(args[0]);
+          setTimeout(() => aplicarRemotoEnDispositivo(args[0]), 400);
+        }
+        return r;
+      };
+      wrapped.__lptReceptorWrap = true;
+      window[fnName] = wrapped;
+    }
+  });
+
+  setTimeout(() => {
+    try {
+      const raw = localStorage.getItem('lpt_sync_sesiones_rtdb_v2') || localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
+      if (raw) aplicarRemotoEnDispositivo(JSON.parse(raw));
+    } catch (_) {}
+  }, 700);
+})();
 </script>
 </body>
 </html>
