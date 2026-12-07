@@ -11053,6 +11053,8 @@ const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const dbRef = ref(db, "bitacoras/marli_bitacora_principal");
 const SYNC_KEY = "lpt_bitacora_sync_v1";
+window.__lptFirebaseDb = db;
+window.__lptFirebaseRtdb = { ref, set, onValue, db, rootPath: "bitacoras/marli_bitacora_principal" };
 
 let aplicandoRemoto = false;
 
@@ -13666,6 +13668,628 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       if (raw) aplicarRemotoEnDispositivo(JSON.parse(raw));
     } catch (_) {}
   }, 700);
+})();
+<!-- ============================================================================
+     PARCHE INTEGRAL DE SINCRONIZACIÓN DE SESIONES ("LECTURA POR SESIÓN")
+     + CONEXIÓN FIREBASE REALTIME DATABASE (SIN DAÑAR FUNCIONALIDADES EXISTENTES)
+     ============================================================================ -->
+<script>
+(function () {
+  if (window.__LPT_PARCHE_SESIONES_ACTIVO__) return;
+  window.__LPT_PARCHE_SESIONES_ACTIVO__ = true;
+
+  const RTDB_BASE_URL = "https://letrasparatodos-c4696-default-rtdb.firebaseio.com";
+  const BITACORA_PATH = "/bitacoras/marli_bitacora_principal";
+  const SESIONES_RTDB_PATH = `${BITACORA_PATH}/sesiones_lectura`;
+  const SYNC_INTERVAL_MS = 12000;
+
+  let ultimaFirmaRemota = "";
+  let sincronizandoAhora = false;
+
+  // 1. UTILIDADES DE LIMPIEZA Y SEPARACIÓN DE TEXTO CONCATENADO
+  function limpiarTexto(val) {
+    if (val === null || val === undefined) return "";
+    if (typeof val !== "string") return String(val).trim();
+    const div = document.createElement("div");
+    div.innerHTML = val;
+    return (div.textContent || div.innerText || "").replace(/\s+/g, " ").trim();
+  }
+
+  function dividirCadenaConcatenada(rawStr) {
+    if (typeof rawStr !== "string" || !rawStr.trim()) return [];
+    const partes = rawStr
+      .split(/---\s*<\/p>\s*<p>\s*---|---\s*<\/div>\s*<div>\s*---|\n{2,}/gi)
+      .map((p) => limpiarTexto(p))
+      .filter(Boolean);
+
+    const expandido = [];
+    for (const parte of partes) {
+      const sesionesPegadas = parte.match(/Sesión\s*#\s*\d+[\s\S]*?(?=(?:\s*Sesión\s*#\s*\d+)|$)/gi);
+      if (sesionesPegadas && sesionesPegadas.length > 1) {
+        sesionesPegadas.forEach((s) => expandido.push(limpiarTexto(s)));
+      } else {
+        expandido.push(parte);
+      }
+    }
+    return expandido;
+  }
+
+  function parsearBloqueTextoASesion(texto, fallbackId) {
+    const limpio = limpiarTexto(texto);
+    const numMatch = limpio.match(/Sesión\s*#\s*(\d+)/i);
+    const idNum = numMatch ? Number(numMatch[1]) : fallbackId;
+
+    let obra = limpio;
+    let autor = "";
+    let fecha = "";
+
+    const parenMatch = limpio.match(/Sesión\s*#\s*\d+\s*\(([^)]+)\)/i);
+    const guionMatch = limpio.match(/Sesión\s*#\s*\d+\s*[—-]\s*([^|]+)/i);
+    const cabecera = parenMatch ? parenMatch[1] : (guionMatch ? guionMatch[1] : limpio);
+
+    const pipePos = limpio.indexOf("|");
+    if (pipePos !== -1) {
+      fecha = limpio
+        .slice(pipePos + 1)
+        .split(/\bTramo:/i)[0]
+        .replace(/---.*$/g, "")
+        .trim();
+    }
+
+    const partesObra = cabecera.split(/\s+[—-]\s+/);
+    if (partesObra.length >= 2) {
+      obra = partesObra[0].trim();
+      autor = partesObra.slice(1).join(" — ").trim();
+    } else {
+      obra = cabecera.trim();
+    }
+
+    const tramoMatch = limpio.match(/Tramo:\s*([^·|\n]+)/i);
+    const estadoMatch = limpio.match(/Estado:\s*([^|\n]+)/i);
+    const sintesisMatch = limpio.match(/Síntesis:\s*([^|\n]+)/i);
+
+    const obraFinal = obra || "Lectura sin título";
+    const fechaFinal = fecha || "";
+    const tramoFinal = tramoMatch ? tramoMatch[1].trim() : "No especificado";
+    const estadoFinal = estadoMatch ? estadoMatch[1].trim() : "Leyendo";
+    const sintesisFinal = sintesisMatch ? sintesisMatch[1].trim() : "";
+
+    return {
+      uid: `ses_${idNum}_${btoa(unescape(encodeURIComponent(`${obraFinal}|${fechaFinal}|${sintesisFinal}`))).slice(0, 12)}`,
+      numero: idNum,
+      obra: obraFinal,
+      autor,
+      fecha: fechaFinal,
+      tramo: tramoFinal,
+      estado: estadoFinal,
+      sintesis: sintesisFinal,
+      updatedAt: Date.now()
+    };
+  }
+
+  // 2. NORMALIZACIÓN UNIVERSAL DE SESIONES (SIN PERDER DATOS NI DUPLICAR POR ERROR)
+  function normalizarSesionesLectura(fuente) {
+    if (!fuente) return [];
+
+    let elementos = [];
+    if (Array.isArray(fuente)) {
+      elementos = fuente;
+    } else if (typeof fuente === "object") {
+      elementos = Object.values(fuente);
+    } else if (typeof fuente === "string") {
+      return dividirCadenaConcatenada(fuente).map((t, i) => parsearBloqueTextoASesion(t, i + 1));
+    }
+
+    const normalizadas = [];
+    elementos.forEach((item, index) => {
+      if (!item) return;
+
+      if (typeof item === "string") {
+        const bloques = dividirCadenaConcatenada(item);
+        bloques.forEach((b) => {
+          normalizadas.push(parsearBloqueTextoASesion(b, normalizadas.length + 1));
+        });
+        return;
+      }
+
+      if (typeof item === "object") {
+        // Verifica si algún campo textual trae sesiones concatenadas con "---</p>" o múltiples "Sesión #..."
+        const campoConcat = [item.titulo, item.title, item.resumen, item.contenido, item.texto, item.descripcion]
+          .find((v) => typeof v === "string" && (v.includes("---</p>") || /Sesión\s*#\s*\d+.*Sesión\s*#\s*\d+/i.test(v)));
+
+        if (campoConcat) {
+          dividirCadenaConcatenada(campoConcat).forEach((b) => {
+            normalizadas.push(parsearBloqueTextoASesion(b, normalizadas.length + 1));
+          });
+          return;
+        }
+
+        const num = Number(item.numero || item.id || (index + 1)) || (index + 1);
+        const obra = limpiarTexto(item.obra || item.libro || item.titulo || item.title || "Lectura sin título");
+        const autor = limpiarTexto(item.autor || "");
+        const fecha = limpiarTexto(item.fecha || item.fechaHora || item.date || "");
+        const tramo = limpiarTexto(item.tramo || "No especificado") || "No especificado";
+        const estado = limpiarTexto(item.estado || "Leyendo") || "Leyendo";
+        const sintesis = limpiarTexto(item.sintesis || item.nota || "");
+
+        normalizadas.push({
+          uid: item.uid || `ses_${num}_${index}`,
+          numero: num,
+          obra,
+          autor,
+          fecha,
+          tramo,
+          estado,
+          sintesis,
+          updatedAt: Number(item.updatedAt || Date.now())
+        });
+      }
+    });
+
+    // Deduplicación inteligente por obra + fecha + síntesis + número
+    const mapaUnico = new Map();
+    for (const ses of normalizadas) {
+      const clave = `${ses.numero}|${ses.obra.toLowerCase()}|${ses.fecha.toLowerCase()}|${ses.sintesis.toLowerCase()}`;
+      if (!mapaUnico.has(clave)) {
+        mapaUnico.set(clave, ses);
+      } else {
+        const prev = mapaUnico.get(clave);
+        if ((ses.updatedAt || 0) >= (prev.updatedAt || 0)) {
+          mapaUnico.set(clave, ses);
+        }
+      }
+    }
+
+    return Array.from(mapaUnico.values());
+  }
+
+  // Extrae sesiones desde el state global o localStorage si existen
+  function recolectarSesionesLocales() {
+    const candidatos = [];
+    if (typeof state !== "undefined" && state) {
+      if (Array.isArray(state.readingSessions)) candidatos.push(...state.readingSessions);
+      if (Array.isArray(state.sesionesLectura)) candidatos.push(...state.sesionesLectura);
+      if (Array.isArray(state.records)) {
+        const deRecords = state.records.filter((r) =>
+          r && (
+            r.sessionId === "ficha_analisis_bitacora" ||
+            r.type === "reading_session" ||
+            r.modulo === "lectura_sesion" ||
+            /lectura por sesi[oó]n/i.test(String(r.title || r.titulo || ""))
+          )
+        );
+        if (deRecords.length > 0) candidatos.push(...deRecords);
+      }
+    }
+
+    try {
+      const respaldoLocal = localStorage.getItem("lpt_sesiones_lectura_sync_v1");
+      if (respaldoLocal) {
+        const parsed = JSON.parse(respaldoLocal);
+        if (Array.isArray(parsed)) candidatos.push(...parsed);
+      }
+    } catch (_) {}
+
+    return normalizarSesionesLectura(candidatos);
+  }
+
+  function guardarSesionesEnLocal(sesiones) {
+    const limpias = normalizarSesionesLectura(sesiones);
+    try {
+      localStorage.setItem("lpt_sesiones_lectura_sync_v1", JSON.stringify(limpias));
+    } catch (_) {}
+    if (typeof state !== "undefined" && state) {
+      state.sesionesLectura = limpias;
+      state.readingSessions = limpias;
+    }
+    return limpias;
+  }
+
+  // 3. CONEXIÓN FIREBASE REALTIME DATABASE (SUBIR Y BAJAR ENTRE DISPOSITIVOS)
+  async function subirSesionesAFirebase(sesiones) {
+    const limpias = guardarSesionesEnLocal(sesiones);
+    const payload = {
+      items: limpias,
+      count: limpias.length,
+      updatedAt: Date.now(),
+      deviceHint: navigator.userAgent.slice(0, 60)
+    };
+    ultimaFirmaRemota = JSON.stringify(limpias.map((x) => `${x.numero}|${x.obra}|${x.fecha}|${x.sintesis}`));
+
+    try {
+      const resp = await fetch(`${RTDB_BASE_URL}${SESIONES_RTDB_PATH}.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return true;
+    } catch (err) {
+      console.warn("[ParcheSesiones] No se pudo subir a Firebase RTDB:", err);
+      return false;
+    }
+  }
+
+  async function descargarYSincronizarDesdeFirebase() {
+    if (sincronizandoAhora) return;
+    sincronizandoAhora = true;
+    try {
+      const resp = await fetch(`${RTDB_BASE_URL}${SESIONES_RTDB_PATH}.json`, { cache: "no-store" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data) return;
+
+      const remotas = normalizarSesionesLectura(data.items || data);
+      const locales = recolectarSesionesLocales();
+
+      // Fusiona sin perder sesiones locales ni remotas
+      const combinadas = normalizarSesionesLectura([...remotas, ...locales]);
+      const firmaNueva = JSON.stringify(combinadas.map((x) => `${x.numero}|${x.obra}|${x.fecha}|${x.sintesis}`));
+
+      guardarSesionesEnLocal(combinadas);
+      renderizarModuloLecturaPorSesion(combinadas);
+
+      // Si había diferencias entre local y remoto, sube la versión unificada
+      if (firmaNueva !== ultimaFirmaRemota && combinadas.length > remotas.length) {
+        await subirSesionesAFirebase(combinadas);
+      } else {
+        ultimaFirmaRemota = firmaNueva;
+      }
+    } catch (err) {
+      console.warn("[ParcheSesiones] Error sincronizando desde Firebase:", err);
+    } finally {
+      sincronizandoAhora = false;
+    }
+  }
+
+  // 4. RENDERIZADO LIMPIO EN LA VISTA GENERAL ("INICIO" -> "LECTURA POR SESIÓN")
+  function encontrarBloqueLecturaPorSesion() {
+    const nodes = Array.from(document.querySelectorAll("div, section, article"));
+    for (const el of nodes) {
+      const texto = el.textContent || "";
+      if (
+        texto.includes("Lectura por Sesión") &&
+        texto.includes("Obra vinculada:") &&
+        el.offsetHeight > 70 &&
+        el.offsetHeight < 950
+      ) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function renderizarModuloLecturaPorSesion(sesionesOverride) {
+    const contenedor = encontrarBloqueLecturaPorSesion();
+    if (!contenedor) return;
+
+    const sesiones = normalizarSesionesLectura(sesionesOverride || recolectarSesionesLocales());
+
+    // Actualiza el badge de conteo (ej. "2 sesiones" -> "7 sesiones")
+    const badge = Array.from(contenedor.querySelectorAll("span, button, div")).find((n) =>
+      /^\d+\s+sesi[oó]n(es)?$/i.test((n.textContent || "").trim())
+    );
+    if (badge) {
+      badge.textContent = `${sesiones.length} ${sesiones.length === 1 ? "sesión" : "sesiones"}`;
+    }
+
+    // Localiza el contenedor de tarjetas debajo de la cabecera sin tocar cabecera ni otros módulos
+    const hijos = Array.from(contenedor.children);
+    const listaContenedor = hijos.find((h) => {
+      const t = h.textContent || "";
+      return t.includes("Tramo:") || t.includes("Estado:") || h.dataset.lptSesionesLista === "1";
+    });
+
+    if (listaContenedor) {
+      listaContenedor.dataset.lptSesionesLista = "1";
+      listaContenedor.innerHTML = sesiones.length
+        ? sesiones.map((s, idx) => {
+            const nro = s.numero || (idx + 1);
+            const encabezado = `Sesión #${nro} (${s.obra}${s.autor ? " — " + s.autor : ""})${s.fecha ? " | " + s.fecha : ""}`;
+            return `
+              <div style="padding:10px 14px; border-top:1px solid rgba(0,0,0,0.08); background:var(--bg-surface, #fff);">
+                <div style="font-weight:600; font-size:13px; color:var(--text-primary, #1f2937); margin-bottom:2px;">${limpiarTexto(encabezado)}</div>
+                <div style="font-size:12px; color:var(--text-secondary, #6b7280);">Tramo: ${limpiarTexto(s.tramo)} · Estado: ${limpiarTexto(s.estado)}</div>
+                ${s.sintesis ? `<div style="font-size:12px; margin-top:3px; opacity:0.88;">Síntesis: ${limpiarTexto(s.sintesis)}</div>` : ""}
+              </div>
+            `;
+          }).join("")
+        : `<div style="padding:12px 14px; font-size:12px; opacity:0.75;">Aún no hay sesiones registradas.</div>`;
+    }
+  }
+
+  // 5. HOOKS NO INVASIVOS AL GUARDADO Y AL CICLO DE VIDA DE LA APP
+  function envolverPersistenciaExistente() {
+    if (typeof window.persistAllState === "function" && !window.persistAllState.__lptWrapped) {
+      const originalPersist = window.persistAllState;
+      const wrappedPersist = async function (...args) {
+        const res = await originalPersist.apply(this, args);
+        const actuales = recolectarSesionesLocales();
+        if (actuales.length > 0) {
+          await subirSesionesAFirebase(actuales);
+          renderizarModuloLecturaPorSesion(actuales);
+        }
+        return res;
+      };
+      wrappedPersist.__lptWrapped = true;
+      window.persistAllState = wrappedPersist;
+    }
+
+    // Escucha clics en botones de guardar sesión para sincronizar sin interferir
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button");
+      if (!btn) return;
+      const txt = (btn.textContent || "").trim();
+      if (/guardar sesi[oó]n|guardar e integrar a la ficha general/i.test(txt)) {
+        setTimeout(() => {
+          const actuales = recolectarSesionesLocales();
+          renderizarModuloLecturaPorSesion(actuales);
+          subirSesionesAFirebase(actuales);
+        }, 350);
+      }
+    }, true);
+  }
+
+  // API pública por si deseas invocarla manualmente desde consola o eventos
+  window.ParcheLecturaSesiones = {
+    normalizar: normalizarSesionesLectura,
+    renderizar: renderizarModuloLecturaPorSesion,
+    subir: subirSesionesAFirebase,
+    sincronizar: descargarYSincronizarDesdeFirebase
+  };
+
+  // Inicialización segura
+  window.addEventListener("DOMContentLoaded", () => {
+    envolverPersistenciaExistente();
+    renderizarModuloLecturaPorSesion();
+    setTimeout(() => descargarYSincronizarDesdeFirebase(), 800);
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        descargarYSincronizarDesdeFirebase();
+      }
+    }, SYNC_INTERVAL_MS);
+  });
+
+  // Re-renderiza al volver a la pestaña o cambiar de dispositivo/ventana
+  window.addEventListener("focus", () => {
+    renderizarModuloLecturaPorSesion();
+    descargarYSincronizarDesdeFirebase();
+  });
+
+  // Observa cambios en el DOM de Inicio para no perder el renderizado al navegar entre módulos
+  const observer = new MutationObserver(() => {
+    if (!sincronizandoAhora) {
+      renderizarModuloLecturaPorSesion();
+    }
+  });
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+})();
+<script>
+(() => {
+  if (window.__lptSyncDefinitivaSesiones) return;
+  window.__lptSyncDefinitivaSesiones = true;
+
+  if (window.__lptSesionesObserver && typeof window.__lptSesionesObserver.disconnect === "function") {
+    window.__lptSesionesObserver.disconnect();
+  }
+
+  const RUTA_SESIONES = "bitacoras/marli_bitacora_principal/sesiones_lectura";
+  const STORAGE_CLAVE = "lpt_lectura_por_sesion_v2";
+  let aplicandoRemoto = false;
+  let ultimaActualizacionLocal = 0;
+
+  function obtenerDbModular() {
+    const rtdb = window.__lptFirebaseRtdb;
+    if (rtdb && rtdb.db && typeof rtdb.ref === "function") {
+      return rtdb;
+    }
+    return null;
+  }
+
+  function leerEstadoActualDOM() {
+    const seccion = document.getElementById("lpt-sesion-lectura-module");
+    const panel = document.getElementById("lptSessionPanel");
+    const badge = document.getElementById("lptSessionCountBadge");
+    const obraLabel = document.getElementById("lptActiveBookLabel");
+
+    const campos = {};
+    if (seccion) {
+      seccion.querySelectorAll("input, textarea, select").forEach((el) => {
+        const clave = el.id || el.name;
+        if (!clave) return;
+        campos[clave] = el.type === "checkbox" ? Boolean(el.checked) : el.value;
+      });
+    }
+
+    const itemsGuardados = [];
+    if (seccion) {
+      seccion.querySelectorAll("[data-session-item], .lpt-session-item, .lpt-saved-session").forEach((nodo) => {
+        const txt = (nodo.innerText || nodo.textContent || "").trim();
+        if (txt) itemsGuardados.push({ texto: txt, html: nodo.outerHTML });
+      });
+    }
+
+    return {
+      badgeText: badge ? badge.textContent.trim() : "0 sesiones",
+      obraVinculada: obraLabel ? obraLabel.textContent.trim() : "Sin seleccionar",
+      panelAbierto: panel ? !panel.hasAttribute("hidden") : false,
+      campos,
+      itemsGuardados
+    };
+  }
+
+  function aplicarEstadoRemotoDOM(estado) {
+    if (!estado || typeof estado !== "object") return;
+    aplicandoRemoto = true;
+
+    try {
+      const seccion = document.getElementById("lpt-sesion-lectura-module");
+      const panel = document.getElementById("lptSessionPanel");
+      const botonToggle = document.getElementById("lptToggleSessionBtn");
+      const badge = document.getElementById("lptSessionCountBadge");
+      const obraLabel = document.getElementById("lptActiveBookLabel");
+      const tabCount = document.getElementById("lptTabCount");
+
+      if (typeof estado.badgeText === "string" && badge && badge.textContent.trim() !== estado.badgeText) {
+        badge.textContent = estado.badgeText;
+      }
+
+      const cantidad = Array.isArray(estado.itemsGuardados) ? estado.itemsGuardados.length : 0;
+      if (tabCount && cantidad > 0) {
+        tabCount.textContent = String(cantidad);
+      }
+      if (badge && cantidad > 0 && (!estado.badgeText || estado.badgeText === "0 sesiones")) {
+        badge.textContent = `${cantidad} ${cantidad === 1 ? "sesión" : "sesiones"}`;
+      }
+
+      if (typeof estado.obraVinculada === "string" && obraLabel && obraLabel.textContent.trim() !== estado.obraVinculada) {
+        obraLabel.textContent = estado.obraVinculada;
+      }
+
+      if (typeof estado.panelAbierto === "boolean" && panel) {
+        if (estado.panelAbierto) {
+          panel.removeAttribute("hidden");
+          if (botonToggle) botonToggle.setAttribute("aria-expanded", "true");
+        }
+      }
+
+      if (seccion && estado.campos && typeof estado.campos === "object") {
+        Object.entries(estado.campos).forEach(([clave, valor]) => {
+          if (!clave) return;
+          const selector = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+            ? `#${CSS.escape(clave)}`
+            : `[id="${String(clave).replace(/"/g, '\\"')}"]`;
+          const el = seccion.querySelector(selector);
+          if (!el || document.activeElement === el) return;
+          if (el.type === "checkbox") {
+            el.checked = Boolean(valor);
+          } else if (typeof valor === "string" && el.value !== valor) {
+            el.value = valor;
+          }
+        });
+      }
+    } finally {
+      setTimeout(() => {
+        aplicandoRemoto = false;
+      }, 120);
+    }
+  }
+
+  async function guardarYSincronizarSesiones() {
+    if (aplicandoRemoto) return;
+    const ahora = Date.now();
+    ultimaActualizacionLocal = ahora;
+
+    const estado = leerEstadoActualDOM();
+    const paquete = {
+      updatedAt: ahora,
+      estado
+    };
+
+    try {
+      localStorage.setItem(STORAGE_CLAVE, JSON.stringify(paquete));
+    } catch (_) {}
+
+    const rtdb = obtenerDbModular();
+    if (!rtdb) return;
+
+    try {
+      await rtdb.set(rtdb.ref(rtdb.db, RUTA_SESIONES), paquete);
+    } catch (err) {
+      console.error("Error al sincronizar Lectura por Sesión en Firebase:", err);
+    }
+  }
+
+  function iniciarEscuchaTiempoReal() {
+    const rtdb = obtenerDbModular();
+    if (!rtdb) {
+      setTimeout(iniciarEscuchaTiempoReal, 500);
+      return;
+    }
+
+    const sesionesRef = rtdb.ref(rtdb.db, RUTA_SESIONES);
+    rtdb.onValue(sesionesRef, (snapshot) => {
+      const remoto = snapshot.val();
+      if (!remoto || !remoto.estado) return;
+
+      const tsRemoto = Number(remoto.updatedAt || 0);
+      if (tsRemoto && tsRemoto <= ultimaActualizacionLocal && aplicandoRemoto) return;
+
+      try {
+        localStorage.setItem(STORAGE_CLAVE, JSON.stringify(remoto));
+      } catch (_) {}
+
+      ultimaActualizacionLocal = Math.max(ultimaActualizacionLocal, tsRemoto);
+      aplicarEstadoRemotoDOM(remoto.estado);
+    });
+  }
+
+  function configurarEventosModulo() {
+    const botonToggle = document.getElementById("lptToggleSessionBtn");
+    const botonCerrar = document.getElementById("lptCloseSessionBtn");
+    const panel = document.getElementById("lptSessionPanel");
+    const seccion = document.getElementById("lpt-sesion-lectura-module");
+
+    if (botonToggle && panel && !botonToggle.dataset.lptBound) {
+      botonToggle.dataset.lptBound = "1";
+      botonToggle.addEventListener("click", () => {
+        const estaOculto = panel.hasAttribute("hidden");
+        if (estaOculto) {
+          panel.removeAttribute("hidden");
+          botonToggle.setAttribute("aria-expanded", "true");
+        } else {
+          panel.setAttribute("hidden", "");
+          botonToggle.setAttribute("aria-expanded", "false");
+        }
+        guardarYSincronizarSesiones();
+      });
+    }
+
+    if (botonCerrar && panel && botonToggle && !botonCerrar.dataset.lptBound) {
+      botonCerrar.dataset.lptBound = "1";
+      botonCerrar.addEventListener("click", () => {
+        panel.setAttribute("hidden", "");
+        botonToggle.setAttribute("aria-expanded", "false");
+        guardarYSincronizarSesiones();
+      });
+    }
+
+    if (seccion && !seccion.dataset.lptSyncBound) {
+      seccion.dataset.lptSyncBound = "1";
+      seccion.addEventListener("change", () => {
+        if (!aplicandoRemoto) guardarYSincronizarSesiones();
+      });
+      seccion.addEventListener("click", (ev) => {
+        if (aplicandoRemoto) return;
+        const btn = ev.target.closest("button");
+        if (!btn) return;
+        const textoBtn = (btn.textContent || "").toLowerCase();
+        if (textoBtn.includes("guardar") || textoBtn.includes("sesión") || textoBtn.includes("sesion") || textoBtn.includes("tomar obra")) {
+          setTimeout(guardarYSincronizarSesiones, 250);
+        }
+      });
+    }
+  }
+
+  try {
+    const cacheLocal = JSON.parse(localStorage.getItem(STORAGE_CLAVE) || "null");
+    if (cacheLocal && cacheLocal.estado) {
+      ultimaActualizacionLocal = Number(cacheLocal.updatedAt || 0);
+      aplicarEstadoRemotoDOM(cacheLocal.estado);
+    }
+  } catch (_) {}
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      configurarEventosModulo();
+      iniciarEscuchaTiempoReal();
+    }, { once: true });
+  } else {
+    configurarEventosModulo();
+    iniciarEscuchaTiempoReal();
+  }
 })();
 </script>
 </body>
