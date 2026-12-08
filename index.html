@@ -1541,6 +1541,7 @@
         { id: 'col_investigaciones', name: 'Investigaciones', desc: 'Fuentes, fichas y hallazgos.' }
       ],
       settings: { ...DEFAULT_SETTINGS },
+      activeReadingBook: JSON.parse(localStorage.getItem('activeReadingBook')) || null,
       editingRecordId: null,
       formDraft: {},
       formDirty: false,
@@ -1623,7 +1624,77 @@
         req.onerror = () => resolve(null);
       });
     }
+function setReadingSessionBook(bookData) {
+  if (!bookData) return;
 
+  state.activeReadingBook = {
+    id: bookData.id || (typeof generateAutoID === 'function' ? generateAutoID('BIT') : `BIT-${Date.now()}`),
+    title: bookData.title || bookData.titulo || 'Sin seleccionar',
+    author: bookData.author || bookData.autor || '',
+    sessionsCount: Number(bookData.sessionsCount ?? 0)
+  };
+
+  try {
+    localStorage.setItem('activeReadingBook', JSON.stringify(state.activeReadingBook));
+  } catch (err) {
+    console.warn('No se pudo guardar activeReadingBook en localStorage:', err);
+  }
+
+  updateSessionUI();
+  if (typeof persistAllState === 'function') {
+    persistAllState();
+  }
+}
+
+function updateSessionUI() {
+  const badgeLabel = document.querySelector('.session-badge') || document.querySelector('#session-counter-badge');
+  const bookLabel = document.querySelector('.linked-book-label') || document.querySelector('#linked-book-display');
+
+  const current = state.activeReadingBook;
+  if (bookLabel) {
+    bookLabel.textContent = `Obra vinculada: ${current && current.title ? current.title : 'Sin seleccionar'}`;
+  }
+  if (badgeLabel) {
+    badgeLabel.textContent = `${current ? Number(current.sessionsCount ?? 0) : 0} sesiones`;
+  }
+}
+   function updateSessionUI() {
+  const badgeLabel = document.querySelector('.session-badge') || document.querySelector('#session-counter-badge');
+  const bookLabel = document.querySelector('.linked-book-label') || document.querySelector('#linked-book-display');
+
+  const current = state.activeReadingBook;
+  if (bookLabel) {
+    bookLabel.textContent = `Obra vinculada: ${current && current.title ? current.title : 'Sin seleccionar'}`;
+  }
+  if (badgeLabel) {
+    badgeLabel.textContent = `${current ? Number(current.sessionsCount ?? 0) : 0} sesiones`;
+  }
+}
+
+function vincularObraASesion(libro) {
+  if (!libro) return;
+
+  const titulo = libro.title || libro.titulo || 'Sin seleccionar';
+  const autor = libro.author || libro.autor || '';
+  const idLibro = libro.id || libro.bookId || null;
+
+  const sesionesPrevias = Array.isArray(state.records)
+    ? state.records.filter(r =>
+        (idLibro && (r.bookId === idLibro || r.libroId === idLibro)) ||
+        (r.title && r.title.trim().toLowerCase() === titulo.trim().toLowerCase()) ||
+        (r.formData && r.formData.title && r.formData.title.trim().toLowerCase() === titulo.trim().toLowerCase())
+      ).length
+    : 0;
+
+  const totalSesiones = Math.max(sesionesPrevias, Number(libro.sessionsCount ?? 0));
+
+  setReadingSessionBook({
+    id: idLibro,
+    title: titulo,
+    author: autor,
+    sessionsCount: totalSesiones
+  });
+} 
     async function persistAllState() {
       updateSaveIndicator('saving');
       const payload = {
@@ -1632,6 +1703,7 @@
         folders: state.folders,
         collections: state.collections,
         settings: state.settings,
+        activeReadingBook: state.activeReadingBook,
         compilerSelection: state.compilerSelection,
         compilerMeta: state.compilerMeta,
         savedTimestamp: Date.now()
@@ -2162,6 +2234,9 @@ if (typeof window.sincronizarBitacoraNube === "function") {
       updateTopbar();
       renderNavigation();
       renderActiveView();
+      if (state.activeReadingBook) {
+    updateSessionUI();
+  }
     }
 
     function updateTopbar() {
