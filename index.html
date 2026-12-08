@@ -2254,29 +2254,21 @@ if (typeof window.sincronizarBitacoraNube === "function") {
       document.getElementById('topbar-title').textContent = title;
     }
 function startNewReadingSession() {
-  const mod = MODULES_CONFIG.find(m => m.id === 'bitacora');
-  state.activeModule = 'bitacora';
-  if (mod && Array.isArray(mod.sessions) && mod.sessions.length > 0) {
-    const preferred = mod.sessions.find(s => s.id === 'ficha_analisis_bitacora');
-    state.activeSession = preferred ? preferred.id : mod.sessions[0].id;
+  const obraActual =
+    window.state?.activeReadingBook ||
+    window.state?.roulette?.selectedBook ||
+    null;
+
+  if (obraActual && typeof vincularObraASesion === 'function') {
+    vincularObraASesion(obraActual);
   }
-  state.editingRecordId = null;
-  state.formDraft = {};
-  state.formDirty = false;
-  if (typeof updateSaveIndicator === 'function') {
-    updateSaveIndicator('saved');
+
+  if (typeof updateSessionUI === 'function') {
+    updateSessionUI();
   }
-  if (typeof toggleMobileSidebar === 'function') {
-    toggleMobileSidebar(false);
-  }
-  if (typeof updateTopbar === 'function') {
-    updateTopbar();
-  }
-  if (typeof renderNavigation === 'function') {
-    renderNavigation();
-  }
-  if (typeof renderActiveView === 'function') {
-    renderActiveView();
+
+  if (typeof navigateTo === 'function') {
+    navigateTo('bitacora', 'ficha_analisis_bitacora');
   }
 }
     /* ============================================================================
