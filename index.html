@@ -7601,21 +7601,29 @@ LITERARY_ROULETTE_CURATED.push(
   { title: "El infinito en un junco", author: "Irene Vallejo", genre: "Ensayo", year: 2019 },
   { title: "Casa de muñecas", author: "Henrik Ibsen", genre: "Teatro", year: 1879 }
 );
-  function obtenerObraParaGoogle() {
-    const sel = window.state?.roulette?.selectedBook;
-    if (sel && (sel.title || sel.titulo)) {
-      return {
-        title: String(sel.title || sel.titulo).trim(),
-        author: String(sel.author || sel.autor || '').trim()
-      };
-    }
-    const filtroInput = document.getElementById('rouletteSearchInput');
-    const textoFiltro = filtroInput ? String(filtroInput.value || '').trim() : '';
-    if (textoFiltro) {
-      return { title: textoFiltro, author: '' };
-    }
-    return { title: 'Cien años de soledad', author: 'Gabriel García Márquez' };
+ function obtenerObraParaGoogle() {
+  const sel = window.state?.roulette?.selectedBook;
+  if (sel && (sel.title || sel.titulo)) {
+    const obraSel = {
+      title: String(sel.title || sel.titulo).trim(),
+      author: String(sel.author || sel.autor || '').trim()
+    };
+    if (typeof vincularObraASesion === 'function') vincularObraASesion(obraSel);
+    return obraSel;
   }
+
+  const filtroInput = document.getElementById('rouletteSearchInput');
+  const textoFiltro = filtroInput ? String(filtroInput.value || '').trim() : '';
+  if (textoFiltro) {
+    const obraFiltro = { title: textoFiltro, author: '' };
+    if (typeof vincularObraASesion === 'function') vincularObraASesion(obraFiltro);
+    return obraFiltro;
+  }
+
+  const obraDefecto = { title: 'Cien años de soledad', author: 'Gabriel García Márquez' };
+  if (typeof vincularObraASesion === 'function') vincularObraASesion(obraDefecto);
+  return obraDefecto;
+}
 
   function armarUrlGoogleLectura() {
     const obra = obtenerObraParaGoogle();
