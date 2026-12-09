@@ -13667,6 +13667,48 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     } catch (_) {}
   }, 700);
 })();
+<!-- PARCHE LIMPIO: APERTURA / CIERRE DE "LECTURA POR SESIÓN" -->
+<script>
+(() => {
+  if (window.__lptTogglePatchClean) return;
+  window.__lptTogglePatchClean = true;
+
+  function setPanelOpen(open) {
+    const btn = document.getElementById('lptToggleSessionBtn');
+    const panel = document.getElementById('lptSesionPanel');
+    if (!panel) return;
+
+    if (open) {
+      panel.removeAttribute('hidden');
+      panel.style.display = '';
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    } else {
+      panel.setAttribute('hidden', '');
+      panel.style.display = 'none';
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('#lptToggleSessionBtn');
+    if (toggleBtn) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const panel = document.getElementById('lptSesionPanel');
+      if (!panel) return;
+      const isClosed = panel.hasAttribute('hidden') || getComputedStyle(panel).display === 'none';
+      setPanelOpen(isClosed);
+      return;
+    }
+
+    const closeBtn = e.target.closest('#lptCloseSessionBtn');
+    if (closeBtn) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setPanelOpen(false);
+    }
+  }, true);
+})();
 </script>
 </body>
 </html>
