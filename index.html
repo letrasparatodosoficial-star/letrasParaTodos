@@ -13954,5 +13954,236 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     });
   });
 </script>
+<script>
+(function () {
+  const SESSIONS_KEY = "lpt_reading_sessions_v1";
+
+  function readSessionsLocal() {
+    try {
+      const raw = localStorage.getItem(SESSIONS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeSessionsLocal(list) {
+    const safeList = Array.isArray(list) ? list : [];
+    try {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(safeList));
+      localStorage.setItem("lpt_patch_last_local_change", String(Date.now()));
+    } catch (_) {}
+    updateSessionCountersUI(safeList);
+    if (typeof window.sincronizarBitacoraNube === "function") {
+      try {
+        window.sincronizarBitacoraNube({
+          readingSessions: safeList,
+          readingSessionsUpdatedAt: Date.now()
+        });
+      } catch (_) {}
+    }
+  }
+
+  function updateSessionCountersUI(list) {
+    const count = Array.isArray(list) ? list.length : 0;
+    document.querySelectorAll("button, a, span, div").forEach((el) => {
+      if (el.children.length === 0 && /Lectura por Sesión/i.test(el.textContent || "")) {
+        el.textContent = `📖 Lectura por Sesión ${count} ${count === 1 ? "sesión" : "sesiones"}`;
+      }
+    });
+  }
+
+  function ensureSessionModal() {
+    let modal = document.getElementById("lpt-session-modal");
+    if (modal) return modal;
+
+    modal = document.createElement("div");
+    modal.id = "lpt-session-modal";
+    modal.style.cssText = [
+      "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;",
+      "background:rgba(15,12,10,0.65);backdrop-filter:blur(2px);padding:16px;"
+    ].join("");
+
+    modal.innerHTML = `
+      <div style="width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#faf7f2;color:#231f1c;border-radius:14px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.35);font-family:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+          <h3 id="lpt-sm-title" style="margin:0;font-size:18px;">📖 Lectura por Sesión</h3>
+          <button type="button" id="lpt-sm-close" style="border:none;background:#e6dfd5;color:#231f1c;border-radius:8px;padding:6px 10px;cursor:pointer;">✕</button>
+        </div>
+
+        <form id="lpt-sm-form" style="display:grid;gap:10px;">
+          <input type="hidden" id="lpt-sm-id" />
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+            Obra / Título de lectura
+            <input type="text" id="lpt-sm-work" required placeholder="Ej. El libro de los abrazos" style="padding:8px 10px;border-radius:8px;border:1px solid #cbbba6;background:#fff;color:#231f1c;" />
+          </label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Fecha
+              <input type="date" id="lpt-sm-date" style="padding:8px 10px;border-radius:8px;border:1px solid #cbbba6;background:#fff;color:#231f1c;" />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Páginas / Avance
+              <input type="text" id="lpt-sm-progress" placeholder="Ej. Págs. 15-38" style="padding:8px 10px;border-radius:8px;border:1px solid #cbbba6;background:#fff;color:#231f1c;" />
+            </label>
+          </div>
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+            Notas o reflexión de la sesión
+            <textarea id="lpt-sm-notes" rows="4" placeholder="Escribe tus ideas, citas o apuntes de esta sesión..." style="padding:8px 10px;border-radius:8px;border:1px solid #cbbba6;background:#fff;color:#231f1c;resize:vertical;"></textarea>
+          </label>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+            <button type="button" id="lpt-sm-new" style="border:1px solid #cbbba6;background:#fff;color:#231f1c;border-radius:8px;padding:8px 12px;cursor:pointer;">Nueva sesión</button>
+            <button type="submit" style="border:none;background:#2f5d3a;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;">Guardar y sincronizar</button>
+          </div>
+        </form>
+
+        <hr style="border:none;border-top:1px solid #e2d9cc;margin:16px 0;" />
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Sesiones guardadas</div>
+        <div id="lpt-sm-list" style="display:grid;gap:8px;"></div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeBtn = document.getElementById("lpt-sm-close");
+    const newBtn = document.getElementById("lpt-sm-new");
+    const form = document.getElementById("lpt-sm-form");
+
+    closeBtn.addEventListener("click", () => {
+      modal.style.display = "none";
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.style.display = "none";
+    });
+    newBtn.addEventListener("click", () => fillSessionForm(null));
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const idVal = document.getElementById("lpt-sm-id").value.trim();
+      const workVal = document.getElementById("lpt-sm-work").value.trim();
+      const dateVal = document.getElementById("lpt-sm-date").value || new Date().toISOString().slice(0, 10);
+      const progressVal = document.getElementById("lpt-sm-progress").value.trim();
+      const notesVal = document.getElementById("lpt-sm-notes").value.trim();
+      if (!workVal) return;
+
+      const list = readSessionsLocal();
+      const now = Date.now();
+      if (idVal) {
+        const idx = list.findIndex((item) => item.id === idVal);
+        if (idx >= 0) {
+          list[idx] = {
+            ...list[idx],
+            work: workVal,
+            date: dateVal,
+            progress: progressVal,
+            notes: notesVal,
+            updatedAt: now
+          };
+        }
+      } else {
+        list.unshift({
+          id: "ses_" + now + "_" + Math.random().toString(36).slice(2, 6),
+          work: workVal,
+          date: dateVal,
+          progress: progressVal,
+          notes: notesVal,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+
+      writeSessionsLocal(list);
+      fillSessionForm(null);
+      renderSessionsList();
+    });
+
+    return modal;
+  }
+
+  function fillSessionForm(sessionObj) {
+    document.getElementById("lpt-sm-id").value = sessionObj ? sessionObj.id : "";
+    document.getElementById("lpt-sm-work").value = sessionObj ? sessionObj.work : "";
+    document.getElementById("lpt-sm-date").value = sessionObj
+      ? sessionObj.date
+      : new Date().toISOString().slice(0, 10);
+    document.getElementById("lpt-sm-progress").value = sessionObj ? sessionObj.progress || "" : "";
+    document.getElementById("lpt-sm-notes").value = sessionObj ? sessionObj.notes || "" : "";
+  }
+
+  function renderSessionsList() {
+    const container = document.getElementById("lpt-sm-list");
+    if (!container) return;
+    const list = readSessionsLocal();
+    if (list.length === 0) {
+      container.innerHTML = `<div style="font-size:13px;color:#6b6259;">Aún no hay sesiones guardadas. Crea la primera arriba.</div>`;
+      return;
+    }
+    container.innerHTML = list
+      .map(
+        (s) => `
+        <div style="border:1px solid #dfd5c7;background:#fff;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div>
+            <div style="font-weight:700;font-size:14px;">${escapeHtml(s.work)}</div>
+            <div style="font-size:12px;color:#6b6259;">${escapeHtml(s.date || "")}${s.progress ? " · " + escapeHtml(s.progress) : ""}</div>
+            ${s.notes ? `<div style="font-size:13px;margin-top:4px;white-space:pre-wrap;">${escapeHtml(s.notes)}</div>` : ""}
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button type="button" data-edit-id="${escapeHtml(s.id)}" style="border:1px solid #cbbba6;background:#faf7f2;color:#231f1c;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px;">Editar</button>
+            <button type="button" data-del-id="${escapeHtml(s.id)}" style="border:1px solid #e2b4b4;background:#fff5f5;color:#9b1c1c;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px;">Borrar</button>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    container.querySelectorAll("[data-edit-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = readSessionsLocal().find((x) => x.id === btn.getAttribute("data-edit-id"));
+        if (found) fillSessionForm(found);
+      });
+    });
+
+    container.querySelectorAll("[data-del-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const filtered = readSessionsLocal().filter((x) => x.id !== btn.getAttribute("data-del-id"));
+        writeSessionsLocal(filtered);
+        renderSessionsList();
+      });
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  window.abrirGestorLecturaSesion = function (sessionId = null) {
+    const modal = ensureSessionModal();
+    const found = sessionId ? readSessionsLocal().find((x) => x.id === sessionId) : null;
+    fillSessionForm(found || null);
+    renderSessionsList();
+    modal.style.display = "flex";
+  };
+
+  document.addEventListener("click", (e) => {
+    const target = e.target.closest("button, a, div, span");
+    if (!target) return;
+    const text = (target.textContent || "").trim();
+    if (/^📖?\s*Lectura por Sesión/i.test(text) && !target.closest("#lpt-session-modal")) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.abrirGestorLecturaSesion();
+    }
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", () => {
+    updateSessionCountersUI(readSessionsLocal());
+  });
+  updateSessionCountersUI(readSessionsLocal());
+})();
+</script>
 </body>
 </html>
