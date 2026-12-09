@@ -13710,5 +13710,248 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   }, true);
 })();
 </script>
+<!-- PARCHE DE PERFILES Y SINCRONIZACIÓN (NO MODIFICA TU CÓDIGO EXISTENTE) -->
+<div id="lpt-cloud-patch-bar" style="position:fixed;bottom:14px;left:14px;z-index:9999;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#ffffff;color:#1e241f;border:1px solid #d4cec0;box-shadow:0 4px 14px rgba(0,0,0,0.12);font-family:system-ui,sans-serif;font-size:12px;">
+  <span id="lpt-patch-dot" style="width:9px;height:9px;border-radius:50%;background:#d97706;display:inline-block;"></span>
+  <span id="lpt-patch-user" style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">Perfil local</span>
+  <button id="lpt-patch-login" type="button" style="cursor:pointer;border:none;border-radius:8px;padding:5px 10px;background:#234734;color:#ffffff;font-weight:600;font-size:12px;">
+    Entrar con Google
+  </button>
+  <button id="lpt-patch-logout" type="button" style="display:none;cursor:pointer;border:1px solid #d4cec0;border-radius:8px;padding:5px 8px;background:#f7f5f0;color:#1e241f;font-weight:600;font-size:12px;">
+    Salir
+  </button>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signOut,
+    onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getDatabase,
+    ref,
+    set,
+    onValue,
+    get
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAJCFvphcUMVWEfZ5jy-6vdGUWCRp2NJq4",
+    authDomain: "letrasparatodos-311a5.firebaseapp.com",
+    databaseURL: "https://letrasparatodos-311a5-default-rtdb.firebaseio.com",
+    projectId: "letrasparatodos-311a5",
+    storageBucket: "letrasparatodos-311a5.firebasestorage.app",
+    messagingSenderId: "931291704463",
+    appId: "1:931291704463:web:2186c6c461bd2330ffd4fa"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getDatabase(app);
+  const provider = new GoogleAuthProvider();
+
+  const MIRROR_KEY = "mi_bitacora_backup_mirror";
+  const PATCH_STAMP_KEY = "lpt_patch_last_local_change";
+
+  let activeUser = null;
+  let applyingRemoteSnapshot = false;
+  let unsubscribeRef = null;
+  let syncTimer = null;
+
+  const dotEl = document.getElementById("lpt-patch-dot");
+  const userEl = document.getElementById("lpt-patch-user");
+  const btnLogin = document.getElementById("lpt-patch-login");
+  const btnLogout = document.getElementById("lpt-patch-logout");
+
+  function setDot(color) {
+    if (dotEl) dotEl.style.background = color;
+  }
+
+  function readLocalMirror() {
+    try {
+      const raw = localStorage.getItem(MIRROR_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  function getLocalStamp() {
+    const mirror = readLocalMirror();
+    const mirrorStamp = Number(mirror?.savedTimestamp) || 0;
+    const patchStamp = Number(localStorage.getItem(PATCH_STAMP_KEY)) || 0;
+    return Math.max(mirrorStamp, patchStamp);
+  }
+
+  function buildCloudPayload() {
+    const mirror = readLocalMirror();
+    const now = Date.now();
+    if (mirror && typeof mirror === "object") {
+      return {
+        ...mirror,
+        savedTimestamp: Math.max(Number(mirror.savedTimestamp) || 0, getLocalStamp() || now),
+        patchedAt: now
+      };
+    }
+
+    // Respaldo genérico si tu app guarda en otras claves de localStorage
+    const snapshotStorage = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k === PATCH_STAMP_KEY || k.startsWith("firebase:")) continue;
+      snapshotStorage[k] = localStorage.getItem(k);
+    }
+    return {
+      storageSnapshot: snapshotStorage,
+      savedTimestamp: now,
+      patchedAt: now
+    };
+  }
+
+  async function pushCurrentStateToCloud() {
+    if (!activeUser || applyingRemoteSnapshot) return;
+    try {
+      setDot("#f59e0b");
+      const userCloudRef = ref(db, `usuarios/${activeUser.uid}/bitacora`);
+      await set(userCloudRef, buildCloudPayload());
+      setDot("#16a34a");
+    } catch (err) {
+      console.error("Error al sincronizar parche:", err);
+      setDot("#dc2626");
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (applyingRemoteSnapshot) return;
+    localStorage.setItem(PATCH_STAMP_KEY, String(Date.now()));
+    if (!activeUser) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushCurrentStateToCloud, 600);
+  }
+
+  // Intercepta escrituras en localStorage sin alterar tus funciones
+  const originalSetItem = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function (key, value) {
+    originalSetItem(key, value);
+    if (
+      !applyingRemoteSnapshot &&
+      key !== PATCH_STAMP_KEY &&
+      !String(key).startsWith("firebase:")
+    ) {
+      scheduleCloudPush();
+    }
+  };
+
+  // Si existe tu función global persistAllState, también la observa como respaldo
+  const prevPersist = window.persistAllState;
+  if (typeof prevPersist === "function") {
+    window.persistAllState = async function (...args) {
+      const res = await prevPersist.apply(this, args);
+      scheduleCloudPush();
+      return res;
+    };
+  }
+
+  function applyRemoteDataToLocal(remote) {
+    if (!remote || typeof remote !== "object") return;
+    applyingRemoteSnapshot = true;
+    try {
+      const remoteStamp = Number(remote.savedTimestamp) || Number(remote.patchedAt) || 0;
+      if (remoteStamp > 0) {
+        originalSetItem(PATCH_STAMP_KEY, String(remoteStamp));
+      }
+
+      if (remote.storageSnapshot && typeof remote.storageSnapshot === "object") {
+        for (const [k, v] of Object.entries(remote.storageSnapshot)) {
+          if (typeof v === "string") originalSetItem(k, v);
+        }
+      }
+
+      if (typeof state !== "undefined" && state && typeof state === "object") {
+        if (Array.isArray(remote.records)) state.records = remote.records;
+        if (Array.isArray(remote.files)) state.files = remote.files;
+        if (remote.folders) state.folders = remote.folders;
+        if (remote.collections) state.collections = remote.collections;
+        if (remote.settings) state.settings = { ...state.settings, ...remote.settings };
+        if (Array.isArray(remote.compilerSelection)) state.compilerSelection = remote.compilerSelection;
+        if (remote.compilerMeta) state.compilerMeta = { ...state.compilerMeta, ...remote.compilerMeta };
+      }
+
+      if (remote.records || remote.storageSnapshot) {
+        originalSetItem(MIRROR_KEY, JSON.stringify({ ...remote, savedTimestamp: remoteStamp || Date.now() }));
+      }
+
+      if (typeof renderApp === "function") {
+        renderApp();
+      }
+    } finally {
+      setTimeout(() => {
+        applyingRemoteSnapshot = false;
+      }, 250);
+    }
+  }
+
+  btnLogin?.addEventListener("click", async () => {
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      alert("No se pudo iniciar sesión con Google: " + err.message);
+    }
+  });
+
+  btnLogout?.addEventListener("click", async () => {
+    if (unsubscribeRef) unsubscribeRef();
+    await signOut(auth);
+  });
+
+  onAuthStateChanged(auth, async (user) => {
+    activeUser = user;
+    if (unsubscribeRef) {
+      unsubscribeRef();
+      unsubscribeRef = null;
+    }
+
+    if (!user) {
+      userEl.textContent = "Perfil local";
+      btnLogin.style.display = "inline-block";
+      btnLogout.style.display = "none";
+      setDot("#d97706");
+      return;
+    }
+
+    userEl.textContent = user.displayName || user.email || "Perfil activo";
+    btnLogin.style.display = "none";
+    btnLogout.style.display = "inline-block";
+    setDot("#16a34a");
+
+    const userCloudRef = ref(db, `usuarios/${user.uid}/bitacora`);
+    const snap = await get(userCloudRef);
+    const remoteData = snap.val();
+    const localStamp = getLocalStamp();
+    const remoteStamp = Number(remoteData?.savedTimestamp) || Number(remoteData?.patchedAt) || 0;
+
+    if (!remoteData && localStamp > 0) {
+      await pushCurrentStateToCloud();
+    } else if (remoteStamp > localStamp) {
+      applyRemoteDataToLocal(remoteData);
+    } else if (localStamp > remoteStamp) {
+      await pushCurrentStateToCloud();
+    }
+
+    unsubscribeRef = onValue(userCloudRef, (snapshot) => {
+      const latest = snapshot.val();
+      if (!latest || applyingRemoteSnapshot) return;
+      const latestStamp = Number(latest.savedTimestamp) || Number(latest.patchedAt) || 0;
+      if (latestStamp > getLocalStamp()) {
+        applyRemoteDataToLocal(latest);
+      }
+    });
+  });
+</script>
 </body>
 </html>
