@@ -14653,6 +14653,13 @@ window.sincronizarBitacoraNube = async function (payloadData) {
 
   function initSessionsUI() {
     ensureLauncherButton();
+    document.querySelectorAll("button, a, div, span").forEach((el) => {
+  if (el.id === "lpt-session-launcher-btn") return;
+  if (/Lectura por Sesi[oó]n/i.test(el.textContent || "") && el.children.length === 0) {
+    const container = el.closest("button, a") || el;
+    container.style.display = "none";
+  }
+});
     const list = readSessionsLocal();
     updateLauncherButton(list);
     if (list[0] && list[0].work) {
@@ -14663,6 +14670,203 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   document.addEventListener("DOMContentLoaded", initSessionsUI);
   initSessionsUI();
 })();
-</script>  
+<script>
+(function () {
+  function norm(str) {
+    return String(str || "").trim().toLowerCase();
+  }
+
+  function detectSelectedWorkTitle() {
+    const workInput = document.getElementById("lpt-sm-work");
+    if (workInput && workInput.value.trim()) {
+      return workInput.value.trim();
+    }
+
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    const matchWork = bodyText.match(/Obra vinculada:\s*([^\n]+)/i);
+    if (matchWork && matchWork[1] && !/sin seleccionar/i.test(matchWork[1])) {
+      return matchWork[1].trim();
+    }
+
+    const records = (window.state && Array.isArray(window.state.records)) ? window.state.records : [];
+    const activeId = window.state && (window.state.editingRecordId || window.state.activeRecordId);
+    if (activeId) {
+      const activeRec = records.find((r) => r && String(r.id) === String(activeId));
+      const t = activeRec && (activeRec.title || activeRec.titulo_entrada_lectura);
+      if (t) return String(t).trim();
+    }
+
+    const docMatch = bodyText.match(/ÚLTIMO DOCUMENTO TRABAJADO\s+([^\n]+?)(?:\s+Mi Bitácora|\s+Laboratorio|\s+Centro|\s+Taller|\s+Trayectoria|\s+\[Continuar)/i);
+    if (docMatch && docMatch[1]) {
+      return docMatch[1].trim();
+    }
+
+    return "";
+  }
+
+  function syncLinkedWorkConnection() {
+    const detected = detectSelectedWorkTitle();
+    if (!detected) return;
+
+    const select = document.getElementById("lpt-sm-work-select");
+    const input = document.getElementById("lpt-sm-work");
+    const idInput = document.getElementById("lpt-sm-id");
+    const numInput = document.getElementById("lpt-sm-num");
+
+    if (input && !input.value.trim()) {
+      input.value = detected;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    if (select) {
+      const hasOption = Array.from(select.options).some((opt) => norm(opt.value) === norm(detected));
+      if (!hasOption && detected) {
+        const opt = document.createElement("option");
+        opt.value = detected;
+        opt.textContent = detected;
+        select.insertBefore(opt, select.querySelector('option[value="__CUSTOM__"]') || null);
+      }
+      if (!select.value) {
+        const matched = Array.from(select.options).find((opt) => norm(opt.value) === norm(detected));
+        if (matched) select.value = matched.value;
+      }
+    }
+
+    if (idInput && !idInput.value.trim() && numInput && typeof window.getNextSessionNumber !== "function") {
+      try {
+        const raw = localStorage.getItem("lpt_reading_sessions_v1");
+        const arr = raw ? JSON.parse(raw) : [];
+        const countForWork = Array.isArray(arr)
+          ? arr.filter((s) => norm(s.work) === norm(detected)).length
+          : 0;
+        if (!numInput.value) numInput.value = String(countForWork + 1);
+      } catch (_) {}
+    }
+
+    document.querySelectorAll("span, div, p").forEach((el) => {
+      if (el.children.length === 0 && /^Obra vinculada:/i.test((el.textContent || "").trim())) {
+        if (/sin seleccionar/i.test(el.textContent || "")) {
+          el.textContent = `Obra vinculada: ${detected}`;
+        }
+      }
+    });
+  }
+
+  function ensurePrintStyles() {
+    if (document.getElementById("lpt-session-print-style")) return;
+    const style = document.createElement("style");
+    style.id = "lpt-session-print-style";
+    style.textContent = `
+      @media print {
+        body > *:not(#lpt-print-sheet) {
+          display: none !important;
+        }
+        #lpt-print-sheet {
+          display: block !important;
+          position: static !important;
+          background: #ffffff !important;
+          color: #1c1917 !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          font-family: Georgia, "Times New Roman", serif;
+        }
+      }
+      #lpt-print-sheet {
+        display: none;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function injectPrintButton() {
+    const submitBtn = document.querySelector("#lpt-sm-form button[type='submit']");
+    const formActions = submitBtn ? submitBtn.parentElement : null;
+    if (!formActions || document.getElementById("lpt-sm-print-btn")) return;
+
+    const printBtn = document.createElement("button");
+    printBtn.id = "lpt-sm-print-btn";
+    printBtn.type = "button";
+    printBtn.textContent = "Imprimir sesión";
+    printBtn.style.cssText =
+      "border:1px solid #1f3a2e;background:#fff;color:#1f3a2e;border-radius:8px;padding:8px 12px;font-weight:600;cursor:pointer;";
+
+    printBtn.addEventListener("click", () => {
+      ensurePrintStyles();
+      const work = (document.getElementById("lpt-sm-work")?.value || "").trim() || detectSelectedWorkTitle() || "Sin título";
+      const num = (document.getElementById("lpt-sm-num")?.value || "").trim() || "1";
+      const date = (document.getElementById("lpt-sm-date")?.value || "").trim();
+      const progress = (document.getElementById("lpt-sm-progress")?.value || "").trim();
+      const place = (document.getElementById("lpt-sm-place")?.value || "").trim();
+      const characters = (document.getElementById("lpt-sm-characters")?.value || "").trim();
+      const notes = (document.getElementById("lpt-sm-notes")?.value || "").trim();
+      const quotes = (document.getElementById("lpt-sm-quotes")?.value || "").trim();
+      const glossary = (document.getElementById("lpt-sm-glossary")?.value || "").trim();
+      const nextStep = (document.getElementById("lpt-sm-next")?.value || "").trim();
+      const summaryHtml = document.getElementById("lpt-sm-summary")?.innerHTML || "";
+
+      let sheet = document.getElementById("lpt-print-sheet");
+      if (!sheet) {
+        sheet = document.createElement("div");
+        sheet.id = "lpt-print-sheet";
+        document.body.appendChild(sheet);
+      }
+
+      sheet.innerHTML = `
+        <div style="max-width:720px;margin:0 auto;line-height:1.5;">
+          <div style="border-bottom:2px solid #1f3a2e;padding-bottom:8px;margin-bottom:14px;">
+            <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:#57534e;">Letras Para Todos · Lectura por sesión</div>
+            <h1 style="margin:4px 0 0;font-size:22px;">Sesión ${esc(num)} · ${esc(work)}</h1>
+            <div style="font-size:13px;color:#57534e;margin-top:4px;">
+              ${esc(date)}${progress ? " · " + esc(progress) : ""}${place ? " · " + esc(place) : ""}
+            </div>
+          </div>
+          ${characters ? `<p><strong>Personajes en sesión:</strong> ${esc(characters)}</p>` : ""}
+          ${notes ? `<p><strong>Notas y análisis:</strong><br><span style="white-space:pre-wrap;">${esc(notes)}</span></p>` : ""}
+          ${quotes ? `<p><strong>Citas destacadas:</strong><br><span style="white-space:pre-wrap;">${esc(quotes)}</span></p>` : ""}
+          ${glossary ? `<p><strong>Glosario de la sesión:</strong><br><span style="white-space:pre-wrap;">${esc(glossary)}</span></p>` : ""}
+          ${nextStep ? `<p><strong>Siguiente paso:</strong> ${esc(nextStep)}</p>` : ""}
+          ${summaryHtml ? `<div style="margin-top:16px;padding-top:10px;border-top:1px solid #d6d3d1;font-size:13px;">${summaryHtml}</div>` : ""}
+        </div>
+      `;
+
+      window.print();
+    });
+
+    formActions.insertBefore(printBtn, formActions.firstChild);
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("#lpt-session-launcher-btn");
+    if (btn) {
+      setTimeout(() => {
+        syncLinkedWorkConnection();
+        injectPrintButton();
+      }, 30);
+    }
+  }, true);
+
+  const observer = new MutationObserver(() => {
+    injectPrintButton();
+  });
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncLinkedWorkConnection();
+    injectPrintButton();
+  });
+  syncLinkedWorkConnection();
+  injectPrintButton();
+})();
+</script>
 </body>
 </html>
