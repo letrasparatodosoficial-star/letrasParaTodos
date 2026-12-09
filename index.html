@@ -1541,7 +1541,6 @@
         { id: 'col_investigaciones', name: 'Investigaciones', desc: 'Fuentes, fichas y hallazgos.' }
       ],
       settings: { ...DEFAULT_SETTINGS },
-      activeReadingBook: JSON.parse(localStorage.getItem('activeReadingBook')) || null,
       editingRecordId: null,
       formDraft: {},
       formDirty: false,
@@ -1624,77 +1623,7 @@
         req.onerror = () => resolve(null);
       });
     }
-function setReadingSessionBook(bookData) {
-  if (!bookData) return;
 
-  state.activeReadingBook = {
-    id: bookData.id || (typeof generateAutoID === 'function' ? generateAutoID('BIT') : `BIT-${Date.now()}`),
-    title: bookData.title || bookData.titulo || 'Sin seleccionar',
-    author: bookData.author || bookData.autor || '',
-    sessionsCount: Number(bookData.sessionsCount ?? 0)
-  };
-
-  try {
-    localStorage.setItem('activeReadingBook', JSON.stringify(state.activeReadingBook));
-  } catch (err) {
-    console.warn('No se pudo guardar activeReadingBook en localStorage:', err);
-  }
-
-  updateSessionUI();
-  if (typeof persistAllState === 'function') {
-    persistAllState();
-  }
-}
-
-function updateSessionUI() {
-  const badgeLabel = document.querySelector('.session-badge') || document.querySelector('#session-counter-badge');
-  const bookLabel = document.querySelector('.linked-book-label') || document.querySelector('#linked-book-display');
-
-  const current = state.activeReadingBook;
-  if (bookLabel) {
-    bookLabel.textContent = `Obra vinculada: ${current && current.title ? current.title : 'Sin seleccionar'}`;
-  }
-  if (badgeLabel) {
-    badgeLabel.textContent = `${current ? Number(current.sessionsCount ?? 0) : 0} sesiones`;
-  }
-}
-   function updateSessionUI() {
-  const badgeLabel = document.querySelector('.session-badge') || document.querySelector('#session-counter-badge');
-  const bookLabel = document.querySelector('.linked-book-label') || document.querySelector('#linked-book-display');
-
-  const current = state.activeReadingBook;
-  if (bookLabel) {
-    bookLabel.textContent = `Obra vinculada: ${current && current.title ? current.title : 'Sin seleccionar'}`;
-  }
-  if (badgeLabel) {
-    badgeLabel.textContent = `${current ? Number(current.sessionsCount ?? 0) : 0} sesiones`;
-  }
-}
-
-function vincularObraASesion(libro) {
-  if (!libro) return;
-
-  const titulo = libro.title || libro.titulo || 'Sin seleccionar';
-  const autor = libro.author || libro.autor || '';
-  const idLibro = libro.id || libro.bookId || null;
-
-  const sesionesPrevias = Array.isArray(state.records)
-    ? state.records.filter(r =>
-        (idLibro && (r.bookId === idLibro || r.libroId === idLibro)) ||
-        (r.title && r.title.trim().toLowerCase() === titulo.trim().toLowerCase()) ||
-        (r.formData && r.formData.title && r.formData.title.trim().toLowerCase() === titulo.trim().toLowerCase())
-      ).length
-    : 0;
-
-  const totalSesiones = Math.max(sesionesPrevias, Number(libro.sessionsCount ?? 0));
-
-  setReadingSessionBook({
-    id: idLibro,
-    title: titulo,
-    author: autor,
-    sessionsCount: totalSesiones
-  });
-} 
     async function persistAllState() {
       updateSaveIndicator('saving');
       const payload = {
@@ -1703,7 +1632,6 @@ function vincularObraASesion(libro) {
         folders: state.folders,
         collections: state.collections,
         settings: state.settings,
-        activeReadingBook: state.activeReadingBook,
         compilerSelection: state.compilerSelection,
         compilerMeta: state.compilerMeta,
         savedTimestamp: Date.now()
@@ -2234,9 +2162,6 @@ if (typeof window.sincronizarBitacoraNube === "function") {
       updateTopbar();
       renderNavigation();
       renderActiveView();
-      if (state.activeReadingBook) {
-    updateSessionUI();
-  }
     }
 
     function updateTopbar() {
@@ -2254,21 +2179,29 @@ if (typeof window.sincronizarBitacoraNube === "function") {
       document.getElementById('topbar-title').textContent = title;
     }
 function startNewReadingSession() {
-  const obraActual =
-    window.state?.activeReadingBook ||
-    window.state?.roulette?.selectedBook ||
-    null;
-
-  if (obraActual && typeof vincularObraASesion === 'function') {
-    vincularObraASesion(obraActual);
+  const mod = MODULES_CONFIG.find(m => m.id === 'bitacora');
+  state.activeModule = 'bitacora';
+  if (mod && Array.isArray(mod.sessions) && mod.sessions.length > 0) {
+    const preferred = mod.sessions.find(s => s.id === 'ficha_analisis_bitacora');
+    state.activeSession = preferred ? preferred.id : mod.sessions[0].id;
   }
-
-  if (typeof updateSessionUI === 'function') {
-    updateSessionUI();
+  state.editingRecordId = null;
+  state.formDraft = {};
+  state.formDirty = false;
+  if (typeof updateSaveIndicator === 'function') {
+    updateSaveIndicator('saved');
   }
-
-  if (typeof navigateTo === 'function') {
-    navigateTo('bitacora', 'ficha_analisis_bitacora');
+  if (typeof toggleMobileSidebar === 'function') {
+    toggleMobileSidebar(false);
+  }
+  if (typeof updateTopbar === 'function') {
+    updateTopbar();
+  }
+  if (typeof renderNavigation === 'function') {
+    renderNavigation();
+  }
+  if (typeof renderActiveView === 'function') {
+    renderActiveView();
   }
 }
     /* ============================================================================
@@ -7593,29 +7526,21 @@ LITERARY_ROULETTE_CURATED.push(
   { title: "El infinito en un junco", author: "Irene Vallejo", genre: "Ensayo", year: 2019 },
   { title: "Casa de muñecas", author: "Henrik Ibsen", genre: "Teatro", year: 1879 }
 );
- function obtenerObraParaGoogle() {
-  const sel = window.state?.roulette?.selectedBook;
-  if (sel && (sel.title || sel.titulo)) {
-    const obraSel = {
-      title: String(sel.title || sel.titulo).trim(),
-      author: String(sel.author || sel.autor || '').trim()
-    };
-    if (typeof vincularObraASesion === 'function') vincularObraASesion(obraSel);
-    return obraSel;
+  function obtenerObraParaGoogle() {
+    const sel = window.state?.roulette?.selectedBook;
+    if (sel && (sel.title || sel.titulo)) {
+      return {
+        title: String(sel.title || sel.titulo).trim(),
+        author: String(sel.author || sel.autor || '').trim()
+      };
+    }
+    const filtroInput = document.getElementById('rouletteSearchInput');
+    const textoFiltro = filtroInput ? String(filtroInput.value || '').trim() : '';
+    if (textoFiltro) {
+      return { title: textoFiltro, author: '' };
+    }
+    return { title: 'Cien años de soledad', author: 'Gabriel García Márquez' };
   }
-
-  const filtroInput = document.getElementById('rouletteSearchInput');
-  const textoFiltro = filtroInput ? String(filtroInput.value || '').trim() : '';
-  if (textoFiltro) {
-    const obraFiltro = { title: textoFiltro, author: '' };
-    if (typeof vincularObraASesion === 'function') vincularObraASesion(obraFiltro);
-    return obraFiltro;
-  }
-
-  const obraDefecto = { title: 'Cien años de soledad', author: 'Gabriel García Márquez' };
-  if (typeof vincularObraASesion === 'function') vincularObraASesion(obraDefecto);
-  return obraDefecto;
-}
 
   function armarUrlGoogleLectura() {
     const obra = obtenerObraParaGoogle();
@@ -11197,121 +11122,2551 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       console.error("No se pudo iniciar Firebase Sync:", e);
     }
   })();
-
-<script>
-/* ============================================================================
-   PARCHE AISLADO — SEMILLAS DE PALABRAS 1.0
-   Pegar COMPLETO antes de </body> en index.html.
-   No modifica funciones, variables, navegación, estilos ni almacenamiento de LPT.
-   Datos locales: localStorage (metadatos) + IndexedDB (archivos adjuntos).
-   IMPORTANTE: prototipo local; no almacenar datos reales sensibles de menores
-   hasta implementar autenticación, control de acceso y cifrado adecuados.
-   ============================================================================ */
 (() => {
   'use strict';
-  if (window.SP && window.SP.__version) return;
+  if (window.SP && window.SP.__version === '2.0.1-logo-sync') return;
 
-  const VERSION = '1.0.0';
-  const STORE = 'semillasPalabras_v1';
-  const DB_NAME = 'SemillasPalabras_Documentos_v1';
+  const VERSION = '2.0.1-logo-sync';
+  const STORE = 'semillasPalabras_v2';
+  const DB_NAME = 'SemillasPalabras_Documentos_v2';
   const DB_STORE = 'adjuntos';
-  const $ = (s, r = root) => r.querySelector(s);
-  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const uid = (p='SP') => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`;
-  const today = () => new Date().toISOString().slice(0,10);
-  const fresh = () => ({participants:[], workshops:[], activities:[], readings:[], productions:[], allies:[], contributions:[], expenses:[], documents:[], settings:{organization:'Letras para Todos', project:'Semillas de Palabras', motto:'Cada persona tiene una historia. Cada historia merece un espacio.', territory:'Comuna 8 – Villa Hermosa, Medellín, Antioquia', responsible:'', email:'', phone:'', logo:''}});
-  let data = load();
-  let active = 'panel';
-  let editing = null;
-  let currentForm = null;
-  let currentRecord = null;
-  let dbPromise = null;
-  let replaceTarget = null;
+  const RTDB_NODE = 'semillas_de_palabras_comuna8';
 
-  function load(){ try { const x=JSON.parse(localStorage.getItem(STORE)||'null'); return x && typeof x==='object' ? {...fresh(),...x,settings:{...fresh().settings,...(x.settings||{})}} : fresh(); } catch(_){ return fresh(); } }
-  function save(){ try { localStorage.setItem(STORE,JSON.stringify(data)); toast('Cambios guardados'); } catch(e){ toast('No fue posible guardar. Exporta un respaldo y libera espacio.','error'); } }
-  function db(){ if(!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB no está disponible')); if(!dbPromise) dbPromise=new Promise((resolve,reject)=>{const q=indexedDB.open(DB_NAME,1);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains(DB_STORE)){const s=d.createObjectStore(DB_STORE,{keyPath:'id'});s.createIndex('ownerId','ownerId',{unique:false});s.createIndex('category','category',{unique:false});}};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);}); return dbPromise; }
-  async function dbPut(item){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readwrite');t.objectStore(DB_STORE).put(item);t.oncomplete=()=>res(item);t.onerror=()=>rej(t.error);});}
-  async function dbAll(){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readonly');const q=t.objectStore(DB_STORE).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});}
-  async function dbDelete(id){const d=await db();return new Promise((res,rej)=>{const t=d.transaction(DB_STORE,'readwrite');t.objectStore(DB_STORE).delete(id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);});}
+  // Coloca aquí la ruta/URL de "Logo Letras Para Todos.jpeg" en tu repo o sitio, o un data URI base64
+  const LOGO_SRC = 'assets/Logo Letras Para Todos.jpeg';
 
-  // Catálogo oficial inicial: 18 formatos. Los campos se definen por documento.
-  const F = [
-    {id:'SP-F01',cat:'Inscripción y protección',title:'Ficha de inscripción',intro:'Registro inicial para conocer al participante y establecer comunicación con su acudiente. Solicite únicamente los datos necesarios.',fields:[['nombre','Nombre del niño, niña o adolescente','text',1],['fecha_nacimiento','Fecha de nacimiento','date',1],['edad','Edad al inicio del proyecto','number',1],['institucion','Institución educativa','text'],['grado','Grado escolar','text'],['barrio','Barrio (no escribir dirección de vivienda)','text'],['acudiente','Nombre del acudiente o representante legal','text',1],['parentesco','Parentesco o relación','text',1],['telefono','Teléfono de contacto del acudiente','tel',1],['correo','Correo electrónico (opcional)','email'],['expectativas','¿Qué le gustaría aprender o crear en el taller?','textarea'],['observaciones','Información relevante que la familia desea compartir (evitar datos sensibles innecesarios)','textarea']]},
-    {id:'SP-F02',cat:'Inscripción y protección',title:'Autorización de participación',intro:'Yo, como representante legal o acudiente autorizado, declaro que recibí información clara sobre Semillas de Palabras, iniciativa de Letras para Todos, gratuita y presencial, con tres encuentros mensuales de tres horas para niños y niñas de 10 a 13 años. Comprendo que las actividades incluyen lectura, conversación, escritura creativa y una muestra final. La participación no exige autorizar fotografías ni publicaciones. La institución anfitriona y el equipo responsable informarán los protocolos de cuidado, entrega y recogida antes del inicio. Esta autorización se somete a revisión y aprobación institucional previa.',fields:[['menor','Nombre del participante','text',1],['representante','Nombre del representante legal/acudiente','text',1],['documento_rep','Tipo y número de documento del representante','text',1],['relacion','Relación con el participante','text',1],['acepta','¿Autoriza la participación en las actividades descritas?','select',1,['Sí, autorizo','No autorizo']],['explicacion','Constancia de que recibió información y pudo resolver preguntas','textarea'],['opinion_menor','Opinión/manifestación del niño, niña o adolescente (según edad y madurez)','textarea'],['fecha','Fecha','date',1],['firma_rep','Firma del representante legal (en físico)','text'],['firma_menor','Nombre/firma o constancia de escucha del participante','text'],['revision','Institución anfitriona / responsable que revisa','text'],['observaciones','Observaciones y condiciones acordadas','textarea']]},
-    {id:'SP-F03',cat:'Inscripción y protección',title:'Autorización específica de imagen, fotografía y video',intro:'Documento independiente y opcional. Negarse no afecta la inscripción, permanencia ni participación. Marque cada finalidad por separado. No se autoriza el uso distinto del aquí descrito. La institución debe revisar canales, plazos y mecanismo de revocatoria antes de aplicarlo.',fields:[['menor','Nombre del participante','text',1],['representante','Nombre del representante legal/acudiente','text',1],['fotos','Fotografías durante actividades','select',1,['Autorizo','No autorizo']],['videos','Videos durante actividades','select',1,['Autorizo','No autorizo']],['uso_interno','Uso interno para memoria y evaluación del proyecto','select',1,['Autorizo','No autorizo']],['web','Publicación en sitio web institucional','select',1,['Autorizo','No autorizo']],['redes','Publicación en redes sociales institucionales','select',1,['Autorizo','No autorizo']],['identificacion','¿Permite asociar nombre?','select',1,['No: usar anonimato','Sí, solo nombre de pila','No autorizo identificar']],['vigencia','Vigencia/periodo autorizado (definir con institución)','text'],['revocatoria','Canal institucional para consultas o revocatoria (completar)','textarea'],['fecha','Fecha','date',1],['firma','Firma del representante legal/acudiente','text',1],['escucha','Constancia de información y escucha del participante','textarea']]},
-    {id:'SP-F04',cat:'Inscripción y protección',title:'Autorización de publicación de producciones literarias',intro:'Permiso separado para reproducir o difundir textos creados en el taller. La autoría permanece en el niño, niña o adolescente. La autorización es opcional; no condiciona la participación. Definir con la institución alcance, duración, canales y revocatoria.',fields:[['menor','Nombre del participante','text',1],['representante','Representante legal/acudiente','text',1],['obra','Título o descripción de la obra','text'],['medio','Medios de publicación propuestos','textarea'],['modalidad','Forma de atribución','select',1,['Anónimo','Seudónimo','Solo nombre de pila','No autorizo publicación']],['reproduccion','¿Autoriza reproducción no comercial para fines educativos/culturales del proyecto?','select',1,['Sí','No']],['edicion','¿Autoriza ajustes ortográficos sin alterar el sentido?','select',1,['Sí','No']],['plazo','Plazo o vigencia a acordar con la institución','text'],['fecha','Fecha','date',1],['firma','Firma del representante legal/acudiente','text',1],['opinion','Opinión del participante sobre la publicación','textarea']]},
-    {id:'SP-F05',cat:'Inscripción y protección',title:'Contactos y actuación ante emergencias',intro:'Acceso restringido. Registrar solo información indispensable para proteger al participante durante la actividad. No incluir diagnósticos ni historias clínicas. Acordar con la institución el protocolo de emergencia y custodia.',fields:[['menor','Nombre del participante','text',1],['contacto1','Contacto principal: nombre y relación','text',1],['telefono1','Teléfono principal','tel',1],['contacto2','Contacto alterno: nombre y relación','text'],['telefono2','Teléfono alterno','tel'],['alergias','Alergias o restricciones alimentarias relevantes para el refrigerio (opcional)','textarea'],['indicaciones','Indicaciones prácticas comunicadas por acudiente (no sustituye atención médica)','textarea'],['emergencia','Centro de salud / ruta institucional definida','text'],['responsable','Adulto responsable designado por institución','text',1],['fecha','Fecha de actualización','date',1],['firma','Firma del acudiente','text',1]]},
-    {id:'SP-F06',cat:'Inscripción y protección',title:'Autorización y control de entrega y recogida',intro:'Debe acordarse con la institución anfitriona. La facilitadora voluntaria no asumirá sola la custodia de menores. Verificar identidad de las personas autorizadas y registrar cada entrega.',fields:[['menor','Nombre del participante','text',1],['acudiente','Acudiente principal','text',1],['persona1','Persona autorizada 1: nombre completo','text',1],['doc1','Documento de identidad (verificación presencial; limitar copia)','text'],['tel1','Teléfono','tel'],['persona2','Persona autorizada 2: nombre completo','text'],['doc2','Documento de identidad','text'],['tel2','Teléfono','tel'],['modalidad','Modalidad de salida acordada','select',1,['Entrega únicamente a persona autorizada','Otra modalidad aprobada por institución']],['protocolo','Procedimiento de entrega aprobado por institución','textarea',1],['fecha','Fecha','date',1],['firma','Firma acudiente','text',1]]},
-    {id:'SP-F07',cat:'Inscripción y protección',title:'Acuerdos de convivencia y cuidado',intro:'En Semillas de Palabras cuidamos las historias propias y ajenas. Nos comprometemos a escuchar, respetar, no burlarnos, cuidar materiales, pedir ayuda cuando algo incomode y no compartir información privada de otras personas.',fields:[['participante','Nombre del participante','text',1],['acudiente','Nombre del acudiente','text'],['acuerdo1','Me comprometo a escuchar y respetar las ideas de los demás','select',1,['Acepto','Quiero conversar sobre esto']],['acuerdo2','Me comprometo a no divulgar historias personales de otros participantes','select',1,['Acepto','Quiero conversar sobre esto']],['acuerdo3','Me comprometo a cuidar el espacio y los materiales','select',1,['Acepto','Quiero conversar sobre esto']],['acuerdo4','Sé que puedo pedir ayuda y expresar si algo me incomoda','select',1,['Acepto','Quiero conversar sobre esto']],['apoyos','¿Qué necesitamos para que te sientas cómodo/a y seguro/a?','textarea'],['fecha','Fecha','date',1],['firma_part','Firma/nombre del participante','text'],['firma_acud','Firma del acudiente','text']]},
-    {id:'SP-P01',cat:'Pedagógicos',title:'Planeación del encuentro',intro:'Formato de preparación pedagógica. Agenda base de 180 minutos: bienvenida 15, lectura 30, exploración 25, refrigerio 20, taller práctico 50, socialización 25 y cierre 15.',fields:[['numero','Número de encuentro','select',1,['1','2','3']],['tema','Tema del encuentro','text',1],['fecha','Fecha','date',1],['lugar','Lugar / institución anfitriona','text'],['objetivo','Objetivo de aprendizaje','textarea',1],['lectura','Lectura o texto detonante','textarea'],['bienvenida','Bienvenida y dinámica (15 min)','textarea'],['lectura_act','Lectura compartida (30 min)','textarea'],['exploracion','Exploración del tema (25 min)','textarea'],['refrigerio','Refrigerio (20 min) y responsable','textarea'],['taller','Taller práctico (50 min)','textarea'],['socializacion','Socialización (25 min)','textarea'],['cierre','Cierre y misión (15 min)','textarea'],['materiales','Materiales y apoyos','textarea'],['responsables','Responsables y protocolo de cuidado','textarea']]},
-    {id:'SP-P02',cat:'Pedagógicos',title:'Registro de asistencia',intro:'Usar código interno o nombre mínimo necesario. Mantener la lista bajo custodia de la institución y registrar por separado entrega y recogida.',fields:[['encuentro','Encuentro número / tema','text',1],['fecha','Fecha','date',1],['lugar','Lugar','text'],['asistentes','Participantes y estado de asistencia (una línea por persona)','textarea',1],['hora_inicio','Hora de inicio','time'],['hora_fin','Hora de finalización','time'],['novedades','Novedades relevantes sin datos sensibles innecesarios','textarea'],['responsable','Responsable institucional del registro','text',1]]},
-    {id:'SP-P03',cat:'Pedagógicos',title:'Seguimiento individual del proceso',intro:'Registro pedagógico descriptivo, no clínico ni diagnóstico. Comparar avances consigo mismo, evitar etiquetas y compartir con acudientes solo por canales autorizados.',fields:[['participante','Código o nombre del participante','text',1],['periodo','Periodo / encuentro','text',1],['comprension','Comprensión lectora: observaciones y ejemplos','textarea'],['oralidad','Expresión oral y escucha','textarea'],['creatividad','Imaginación y construcción de ideas','textarea'],['escritura','Escritura: organización, vocabulario y revisión','textarea'],['participacion','Participación y colaboración','textarea'],['fortalezas','Fortalezas observadas','textarea'],['apoyos','Apoyos o ajustes pedagógicos sugeridos','textarea'],['voz','Autoevaluación / voz del participante','textarea'],['fecha','Fecha','date',1],['responsable','Facilitador/a','text']]},
-    {id:'SP-P04',cat:'Pedagógicos',title:'Evaluación del encuentro',intro:'Evaluación interna para mejorar la experiencia. No usar para calificar ni comparar a los niños.',fields:[['encuentro','Encuentro / tema','text',1],['fecha','Fecha','date',1],['objetivos','¿Se alcanzaron los objetivos? ¿Qué evidencias lo muestran?','textarea'],['participacion','Participación y ambiente del grupo','textarea'],['lectura','Respuesta a la lectura y actividades','textarea'],['logros','Logros principales','textarea'],['dificultades','Dificultades o situaciones que requieren seguimiento','textarea'],['ajustes','Ajustes para el siguiente encuentro','textarea'],['opinion','Voces o comentarios de participantes (sin datos privados)','textarea'],['responsable','Responsable','text']]},
-    {id:'SP-P05',cat:'Pedagógicos',title:'Portafolio de producción literaria',intro:'La producción pertenece a su autor o autora. Registrar la versión y respetar la autorización de publicación. No publicar sin SP-F04 vigente.',fields:[['participante','Código / seudónimo del autor','text',1],['titulo','Título de la obra','text',1],['genero','Género literario','select',1,['Cuento','Poema','Relato','Carta','Crónica','Otro']],['fecha','Fecha de creación','date',1],['encuentro','Encuentro relacionado','text'],['version','Versión','select',1,['Borrador','Revisión','Versión final']],['texto','Texto completo','textarea',1],['comentarios','Comentarios del autor o retroalimentación acordada','textarea'],['permiso','Estado de autorización SP-F04','select',1,['Pendiente','Autorizada','No autorizada','Revocada']],['archivo','Nombre del archivo adjunto (si aplica)','text']]},
-    {id:'SP-P06',cat:'Pedagógicos',title:'Planeación y registro de muestra final',intro:'La muestra final presenta los aprendizajes y obras autorizadas. Confirmar permisos antes de exhibir o compartir textos e imágenes.',fields:[['fecha','Fecha de la muestra','date'],['lugar','Lugar','text'],['formato','Modalidad','select',1,['Presencial','Digital','Mixta']],['participantes','Participantes y roles','textarea'],['obras','Obras seleccionadas y código de autorización SP-F04','textarea'],['imagen','Verificación de permisos SP-F03','textarea'],['programa','Orden del evento y actividades','textarea'],['materiales','Materiales, montaje y apoyos','textarea'],['invitados','Invitados / aliados','textarea'],['evaluacion','Balance y observaciones','textarea']]},
-    {id:'SP-A01',cat:'Administrativos y financieros',title:'Registro de aliados',intro:'Registrar organizaciones o personas que ofrecen apoyo. Compartir únicamente datos de contacto institucionales necesarios.',fields:[['organizacion','Organización / aliado','text',1],['tipo','Tipo de aliado','select',1,['Biblioteca','Institución educativa','Organización comunitaria','Empresa','Persona voluntaria','Otro']],['contacto','Persona de contacto','text'],['correo','Correo institucional','email'],['telefono','Teléfono de contacto','tel'],['aporte','Aporte o compromiso ofrecido','textarea'],['condiciones','Condiciones / alcance acordado','textarea'],['estado','Estado','select',1,['Por contactar','Contactado','En conversación','Confirmado','No continúa']],['fecha','Fecha de registro','date'],['seguimiento','Próxima acción / seguimiento','textarea']]},
-    {id:'SP-A02',cat:'Administrativos y financieros',title:'Solicitud de articulación institucional',intro:'Modelo de presentación y solicitud. Adaptar destinatario y compromisos antes de enviar.',fields:[['destinatario','Institución / destinatario','text',1],['contacto','Persona destinataria','text'],['fecha','Fecha','date'],['asunto','Asunto','text',1],['presentacion','Presentación de Letras para Todos y Semillas de Palabras','textarea',1],['objetivo','Objetivo y población participante','textarea',1],['metodologia','Metodología, duración y frecuencia','textarea'],['solicitud','Apoyo solicitado (espacio, acompañamiento, materiales, etc.)','textarea',1],['proteccion','Compromisos de cuidado y protección de menores','textarea'],['responsable','Nombre y datos de quien presenta','textarea']]},
-    {id:'SP-A03',cat:'Administrativos y financieros',title:'Registro de aportes y donaciones',intro:'Registrar aportes monetarios y en especie, incluido refrigerio aportado por Marli’s Friedies cuando se materialice. Conservar soporte.',fields:[['aportante','Nombre del aportante / entidad','text',1],['tipo','Tipo de aporte','select',1,['Dinero','Refrigerios','Materiales','Transporte','Espacio','Tiempo voluntario','Otro']],['descripcion','Descripción del aporte','textarea',1],['cantidad','Cantidad','text'],['valor','Valor estimado en COP (si aplica)','number'],['fecha','Fecha de recepción','date',1],['destino','Destino / uso asignado','textarea'],['soporte','Soporte o comprobante asociado','text'],['recibido','Persona que recibe','text',1],['observaciones','Observaciones','textarea']]},
-    {id:'SP-A04',cat:'Administrativos y financieros',title:'Control presupuestal y de gastos',intro:'Presupuesto inicial orientativo: $150.000 COP por encuentro para 15 participantes; tres encuentros: $450.000 COP. Ajustar con cotizaciones y registrar aportes en especie sin duplicar gastos.',fields:[['periodo','Periodo / encuentro','text',1],['rubro','Rubro','select',1,['Refrigerios','Papelería y materiales','Impresiones','Transporte y logística','Otros']],['presupuestado','Valor presupuestado COP','number'],['real','Valor real COP','number'],['aporte_especie','Aporte en especie y valor estimado COP','text'],['fecha','Fecha del gasto','date'],['proveedor','Proveedor / responsable','text'],['soporte','Número o nombre del soporte adjunto','text'],['pagado','Estado','select',1,['Pendiente','Pagado','Aporte en especie']],['observaciones','Observaciones','textarea']]},
-    {id:'SP-A05',cat:'Administrativos y financieros',title:'Informe de ejecución',intro:'Informe de resultados y rendición de cuentas del periodo. Presentar cifras agregadas; no divulgar datos personales de menores.',fields:[['periodo','Periodo informado','text',1],['fecha','Fecha de elaboración','date'],['actividades','Actividades realizadas','textarea',1],['inscritos','Número de participantes inscritos','number'],['asistencia','Asistencia agregada por encuentro','textarea'],['resultados','Resultados y productos','textarea'],['aportes','Aportes recibidos y uso','textarea'],['presupuesto','Ejecución presupuestal resumida COP','textarea'],['evidencias','Evidencias disponibles y permisos verificados','textarea'],['novedades','Novedades y medidas adoptadas','textarea'],['elabora','Elaborado por','text',1],['revisa','Revisado por institución anfitriona','text']]},
-    {id:'SP-A06',cat:'Administrativos y financieros',title:'Evaluación final y continuidad',intro:'Cierre del piloto de tres meses. Analizar logros, aprendizajes, participación, protección y viabilidad de continuidad.',fields:[['periodo','Periodo evaluado','text',1],['inscritos','Participantes inscritos','number'],['culminan','Participantes que culminan','number'],['encuentros','Encuentros realizados','number'],['producciones','Producciones literarias elaboradas','number'],['muestra','¿Se realizó la muestra final?','select',1,['Sí','No','Parcialmente']],['logros','Logros y evidencias','textarea'],['aprendizajes','Aprendizajes pedagógicos y comunitarios','textarea'],['proteccion','Evaluación de protocolos de cuidado y protección','textarea'],['presupuesto','Balance presupuestal','textarea'],['continuidad','Recomendaciones y plan de continuidad','textarea'],['fecha','Fecha','date'],['responsable','Responsable','text',1],['aprobacion','Revisión / aprobación institucional','text']]}
+  const MODULES_18 = [
+    { id: 1, code: 'M01', short: '1. Inicio y presentación del proyecto', title: 'Inicio y presentación del proyecto', stage: 'PLANEAMOS', desc: 'Identidad del proyecto en Comuna 8 — Villa Hermosa, ruta de 8 etapas, fases y tablero general.' },
+    { id: 2, code: 'M02', short: '2. Planificación general', title: 'Planificación general', stage: 'PLANEAMOS', desc: 'Objetivos, cronograma general, metas comunitarias y lineamientos de lectura y escritura creativa.' },
+    { id: 3, code: 'M03', short: '3. Ruta pedagógica de tres meses', title: 'Ruta pedagógica de tres meses', stage: 'PLANEAMOS', desc: 'Secuencia trimestral por semanas/meses, ejes temáticos y progresión de escritura.' },
+    { id: 4, code: 'M04', short: '4. Talleres y actividades', title: 'Talleres y actividades', stage: 'APRENDEMOS', desc: 'Diseño y bitácora de talleres (90 min), consignas, materiales y dinámica de encuentro.' },
+    { id: 5, code: 'M05', short: '5. Banco de lecturas', title: 'Banco de lecturas', stage: 'APRENDEMOS', desc: 'Catálogo de obras con ficha técnica completa, análisis literario, personajes, citas y valoración.' },
+    { id: 6, code: 'M06', short: '6. Biblioteca de recursos literarios', title: 'Biblioteca de recursos literarios', stage: 'APRENDEMOS', desc: 'Cuentos, fragmentos, guías de lectura, glosario y recursos de apoyo para sesiones.' },
+    { id: 7, code: 'M07', short: '7. Inscripciones', title: 'Inscripciones', stage: 'INSCRIBIMOS', desc: 'Registro de niñas, niños y jóvenes inscritos, acudientes y cupos disponibles.' },
+    { id: 8, code: 'M08', short: '8. Participantes', title: 'Participantes', stage: 'INSCRIBIMOS', desc: 'Directorio activo de participantes, edades, grupos, estado de habilitación y notas.' },
+    { id: 9, code: 'M09', short: '9. Asistencia', title: 'Asistencia', stage: 'APRENDEMOS', desc: 'Control de asistencia por encuentro y fecha con formato listo para imprimir.' },
+    { id: 10, code: 'M10', short: '10. Autorizaciones y permisos', title: 'Autorizaciones y permisos', stage: 'AUTORIZAMOS', desc: 'Estado de consentimientos y autorizaciones de participación/publicación con formato imprimible.' },
+    { id: 11, code: 'M11', short: '11. Seguimiento pedagógico', title: 'Seguimiento pedagógico', stage: 'CREAMOS', desc: 'Observaciones de avance lector y escritor, acompañamiento y compromisos.' },
+    { id: 12, code: 'M12', short: '12. Producciones literarias', title: 'Producciones literarias', stage: 'CREAMOS', desc: 'Relatos, poemas, crónicas y creaciones del grupo listas para editar e imprimir.' },
+    { id: 13, code: 'M13', short: '13. Muestra final', title: 'Muestra final', stage: 'COMPARTIMOS', desc: 'Programación, piezas seleccionadas y memoria del cierre comunitario.' },
+    { id: 14, code: 'M14', short: '14. Evaluación de resultados', title: 'Evaluación de resultados', stage: 'EVALUAMOS', desc: 'Indicadores, aprendizajes, percepción de participantes y balance de impacto.' },
+    { id: 15, code: 'M15', short: '15. Presupuesto y recursos', title: 'Presupuesto y recursos', stage: 'PLANEAMOS', desc: 'Refrigerios, papelería, insumos de taller y control de recursos.' },
+    { id: 16, code: 'M16', short: '16. Gestión de alianzas', title: 'Gestión de alianzas', stage: 'CONVOCAMOS', desc: 'Aliados comunitarios, bibliotecas, colectivos y apoyos territoriales.' },
+    { id: 17, code: 'M17', short: '17. Documentos e informes', title: 'Documentos e informes', stage: 'EVALUAMOS', desc: 'Formatos listos para imprimir: planilla de asistencia, permisos, fichas de lectura e informes.' },
+    { id: 18, code: 'M18', short: '18. Configuración del proyecto', title: 'Configuración del proyecto', stage: 'PLANEAMOS', desc: 'Datos de la iniciativa, territorio, metas numéricas, sincronización en tiempo real y respaldos.' }
   ];
 
-  // Contenedor con Shadow DOM: evita colisiones de CSS y del DOM existente.
-  const host=document.createElement('div'); host.id='sp-isolated-host'; document.body.appendChild(host);
-  const shadow=host.attachShadow({mode:'open'});
-  shadow.innerHTML=`
-    <style>
-      :host{all:initial;font-family:Inter,Arial,sans-serif;color:#292b29}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}
-      #sp-launch{position:fixed;right:22px;bottom:22px;z-index:2147483000;border:0;border-radius:999px;padding:13px 18px;background:#1f3a2e;color:#fff;box-shadow:0 8px 28px #0003;font-weight:700;display:flex;gap:9px;align-items:center}
-      #sp-launch span{color:#e6c77d}#sp-overlay{display:none;position:fixed;inset:0;z-index:2147483001;background:#10151299;backdrop-filter:blur(3px)}#sp-overlay.open{display:block}
-      .app{position:absolute;inset:3vh 2vw;background:#faf7f2;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 80px #0005;color:#2b2d2f}
-      .head{background:#1f3a2e;color:#fff;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}.head h1{font:700 21px Georgia,serif;margin:0}.head small{color:#e6c77d}.head button{background:#ffffff1c;color:white;border:1px solid #ffffff55;border-radius:9px;padding:8px 12px}
-      .body{display:grid;grid-template-columns:230px 1fr;min-height:0;flex:1}.nav{padding:14px;background:#f0e9dd;border-right:1px solid #dfd6c7;overflow:auto}.nav button{width:100%;text-align:left;padding:10px 12px;margin:2px 0;border:0;border-radius:9px;background:transparent;color:#304236;font-weight:600}.nav button.on,.nav button:hover{background:#1f3a2e;color:white}.content{padding:22px;overflow:auto}.muted{color:#69675f}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.card{background:#fffdf9;border:1px solid #dfd6c7;border-radius:13px;padding:15px}.card h3{margin:0 0 7px;font:700 17px Georgia,serif;color:#1f3a2e}.metric{font-size:27px;font-weight:800;color:#b85d3b}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.btn{border:1px solid #cfc5b5;background:#fffdf9;color:#263b2f;border-radius:9px;padding:9px 12px;font-weight:650}.btn.primary{background:#1f3a2e;color:white;border-color:#1f3a2e}.btn.danger{color:#9c3027}.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.field label{font-size:13px;font-weight:700;color:#3b443c}.field input,.field textarea,.field select{border:1px solid #cfc8bc;border-radius:8px;padding:9px;background:white;color:#252525;width:100%}.field textarea{min-height:85px;resize:vertical}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.wide{grid-column:1/-1}.pill{display:inline-block;border-radius:99px;background:#eee5d5;padding:4px 8px;font-size:11px;font-weight:700}.item{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e8e0d5;padding:12px 2px}.item:last-child{border:0}.item strong{display:block}.empty{padding:25px;text-align:center;color:#777}.notice{background:#fff2d8;border:1px solid #e7ce91;padding:12px;border-radius:10px;font-size:13px;line-height:1.5;margin:12px 0}.success{background:#e7f1e8;border-color:#b9d4bd}.search{max-width:360px;width:100%;padding:9px;border:1px solid #cfc8bc;border-radius:8px}.small{font-size:12px}.actions{display:flex;gap:6px;flex-wrap:wrap}.footer{border-top:1px solid #dfd6c7;padding:9px 18px;font-size:11px;color:#777;display:flex;justify-content:space-between;gap:10px}
-      @media(max-width:760px){.app{inset:0;border-radius:0}.body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.nav{display:flex;gap:5px;overflow:auto;border-right:0;border-bottom:1px solid #dfd6c7;padding:7px}.nav button{white-space:nowrap;width:auto}.content{padding:14px}.formgrid{grid-template-columns:1fr}.wide{grid-column:auto}.head h1{font-size:17px}}
-    </style>
-    <button id="sp-launch" type="button" aria-label="Abrir Semillas de Palabras"><span>✦</span> Semillas de Palabras</button>
-    <section id="sp-overlay" aria-modal="true" role="dialog" aria-label="Gestión Semillas de Palabras">
-      <div class="app"><header class="head"><div><h1>Semillas de Palabras</h1><small>Letras para Todos · Cada persona tiene una historia</small></div><button id="sp-close" type="button">Cerrar ✕</button></header>
-      <div class="body"><nav class="nav" id="sp-nav"></nav><main class="content" id="sp-content"></main></div>
-      <footer class="footer"><span>Comuna 8 – Villa Hermosa · Medellín, Antioquia</span><span>Versión ${VERSION} · Espacio independiente</span></footer></div>
-    </section>`;
-  const root=shadow;
-  const navItems=[['panel','Panel'],['participantes','Participantes'],['talleres','Encuentros'],['actividades','Actividades'],['lecturas','Lecturas'],['producciones','Producciones'],['aliados','Aliados'],['finanzas','Aportes y gastos'],['formatos','18 formatos'],['documentos','Centro documental'],['ajustes','Identidad y datos'],['respaldo','Respaldo']];
-  function toast(msg,type='ok'){let n=$('#sp-toast');if(!n){n=document.createElement('div');n.id='sp-toast';n.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#203b2e;color:white;padding:11px 16px;border-radius:9px;z-index:2147483647;box-shadow:0 5px 20px #0003';host.appendChild(n)}n.textContent=msg;n.style.background=type==='error'?'#9b3028':'#203b2e';n.style.display='block';setTimeout(()=>n.style.display='none',2600);}
-  function open(){ $('#sp-overlay').classList.add('open'); render(); }
-  function close(){ $('#sp-overlay').classList.remove('open'); }
-  function go(id){active=id;render();}
-  function renderNav(){ $('#sp-nav').innerHTML=navItems.map(([id,t])=>`<button type="button" data-go="${id}" class="${active===id?'on':''}">${t}</button>`).join(''); }
-  function render(){renderNav();const c=$('#sp-content');({panel:panel,participantes:()=>listView('participants','Participantes','Participante'),talleres:()=>listView('workshops','Encuentros','Encuentro'),actividades:()=>listView('activities','Actividades','Actividad'),lecturas:()=>listView('readings','Lecturas','Lectura'),producciones:()=>listView('productions','Producciones literarias','Producción'),aliados:()=>listView('allies','Aliados','Aliado'),finanzas:finance,formatos:formsView,documentos:docsView,ajustes:settingsView,respaldo:backupView}[active]||panel)();}
-  function panel(){const counts=[['Participantes',data.participants.length],['Encuentros',data.workshops.length],['Producciones',data.productions.length],['Documentos adjuntos',data.documents.length],['Formatos oficiales',F.length]];$('#sp-content').innerHTML=`<h2>Panel de gestión</h2><p class="muted">Administración del piloto comunitario de tres meses, gratuito y presencial.</p><div class="grid">${counts.map(([t,n])=>`<article class="card"><div class="muted">${t}</div><div class="metric">${n}</div></article>`).join('')}</div><div class="notice"><b>Protección de menores:</b> no uses este almacenamiento local para expedientes reales sensibles. La institución anfitriona debe aprobar autorizaciones, protocolo de custodia, emergencias y tratamiento de datos antes de iniciar.</div><div class="grid"><article class="card"><h3>Grupo inicial</h3><p>Exploradores de historias</p><p class="muted">10–15 participantes · 10 a 13 años · tres encuentros mensuales de tres horas.</p></article><article class="card"><h3>Ruta pedagógica</h3><p>1. Descubriendo el poder de las palabras</p><p>2. Imaginando y creando historias</p><p>3. Mi voz también cuenta</p></article><article class="card"><h3>Meta de cierre</h3><p>Muestra literaria y compilación digital de textos con autorización expresa.</p></article></div><div class="toolbar"><button class="btn primary" data-go="formatos">Abrir formatos oficiales</button><button class="btn" data-go="participantes">Registrar participante</button><button class="btn" data-go="documentos">Centro documental</button></div>`;}
-  const cfg={participants:['Nombre','Edad','Acudiente','Teléfono','Estado'],workshops:['Tema','Fecha','Lugar','Objetivo','Estado'],activities:['Nombre','Encuentro','Descripción','Fecha','Responsable'],readings:['Título','Autor','Tipo','Fecha','Notas'],productions:['Título','Autor/seudónimo','Género','Fecha','Texto'],allies:['Organización','Contacto','Teléfono','Aporte','Estado']};
-  function listView(key,title,singular){const arr=data[key];$('#sp-content').innerHTML=`<h2>${title}</h2><div class="toolbar"><input class="search" id="sp-filter" placeholder="Buscar ${title.toLowerCase()}..."><button class="btn primary" data-new="${key}">＋ Crear ${singular.toLowerCase()}</button></div><div id="sp-list">${arr.length?arr.map(x=>`<div class="item"><div><strong>${esc(x.name||x.title||x.topic||x.organization||'Registro')}</strong><div class="muted small">${esc(x.date||x.age||x.status||'Sin fecha')} · ${esc(x.id)}</div></div><div class="actions"><button class="btn" data-edit="${key}" data-id="${x.id}">Editar</button><button class="btn danger" data-delete="${key}" data-id="${x.id}">Eliminar</button></div></div>`).join(''):'<div class="empty">Todavía no hay registros.</div>'}</div>`;}
-  function editor(key,id){const old=id?data[key].find(x=>x.id===id):{};const fields={participants:[['name','Nombre','text'],['age','Edad','number'],['school','Institución educativa','text'],['grade','Grado','text'],['guardian','Acudiente','text'],['phone','Teléfono','tel'],['status','Estado','select',['Preinscrito','Inscrito','En proceso','Culminó','Retirado']]],workshops:[['topic','Tema','text'],['date','Fecha','date'],['place','Lugar','text'],['objective','Objetivo','textarea'],['notes','Notas','textarea']],activities:[['name','Nombre','text'],['workshop','Encuentro relacionado','text'],['date','Fecha','date'],['description','Descripción','textarea'],['responsible','Responsable','text']],readings:[['title','Título','text'],['author','Autor','text'],['type','Tipo','text'],['date','Fecha','date'],['notes','Notas','textarea']],productions:[['title','Título','text'],['author','Autor/seudónimo','text'],['genre','Género','text'],['date','Fecha','date'],['text','Texto','textarea'],['permission','Estado permiso SP-F04','select',['Pendiente','Autorizada','No autorizada','Revocada']]],allies:[['organization','Organización','text'],['contact','Contacto','text'],['phone','Teléfono','tel'],['contribution','Aporte','textarea'],['status','Estado','select',['Por contactar','En conversación','Confirmado','No continúa']]],contributions:[['name','Aportante','text'],['description','Descripción del aporte','textarea'],['value','Valor monetario COP','number'],['date','Fecha','date'],['kind','Tipo','select',['Dinero','Especie','Tiempo voluntario','Otro']]],expenses:[['description','Descripción del gasto','textarea'],['real','Valor real COP','number'],['date','Fecha','date'],['provider','Proveedor','text'],['support','Soporte','text']]};const fs=fields[key];$('#sp-content').innerHTML=`<h2>${id?'Editar':'Crear'} registro</h2><form id="sp-record-form" data-key="${key}" data-id="${id||''}"><div class="formgrid">${fs.map(f=>field(f[0],f[1],f[2],old[f[0]],f[3])).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar</button><button class="btn" type="button" data-go="${key==='participants'?'participantes':key==='workshops'?'talleres':key==='allies'?'aliados':key==='productions'?'producciones':key}">Cancelar</button></div></form>`;}
-  function field(name,label,type='text',value='',options=[],requiredFlag=false){const required=requiredFlag||(Array.isArray(options)&&options[0]===true);let opts=Array.isArray(options)?options.filter(x=>x!==true):[];if(type==='select')return `<div class="field"><label>${esc(label)}</label><select name="${esc(name)}" ${required?'required':''}>${opts.map(o=>`<option ${String(value)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;return `<div class="field ${type==='textarea'?'wide':''}"><label>${esc(label)}</label>${type==='textarea'?`<textarea name="${esc(name)}">${esc(value||'')}</textarea>`:`<input name="${esc(name)}" type="${type}" value="${esc(value||'')}" ${required?'required':''}>`}</div>`;}
-  function finance(){const total=data.expenses.reduce((a,x)=>a+(Number(x.real)||0),0),contrib=data.contributions.reduce((a,x)=>a+(Number(x.value)||0),0);$('#sp-content').innerHTML=`<h2>Aportes y gastos</h2><div class="grid"><div class="card"><div class="muted">Aportes monetarios registrados</div><div class="metric">$${contrib.toLocaleString('es-CO')}</div></div><div class="card"><div class="muted">Gastos registrados</div><div class="metric">$${total.toLocaleString('es-CO')}</div></div></div><div class="notice">Presupuesto orientativo del piloto: $150.000 COP por encuentro; $450.000 COP por tres encuentros. Registrar aparte el valor estimado de aportes en especie para no duplicar egresos.</div><div class="toolbar"><button class="btn primary" data-new="contributions">Registrar aporte</button><button class="btn" data-new="expenses">Registrar gasto</button></div><h3>Aportes</h3>${data.contributions.map(x=>`<div class="item">${esc(x.description)} · $${Number(x.value||0).toLocaleString('es-CO')}</div>`).join('')||'<p class="muted">Sin aportes.</p>'}<h3>Gastos</h3>${data.expenses.map(x=>`<div class="item">${esc(x.description)} · $${Number(x.real||0).toLocaleString('es-CO')}</div>`).join('')||'<p class="muted">Sin gastos.</p>'}`;}
-  function formsView(){const cats=[...new Set(F.map(x=>x.cat))];$('#sp-content').innerHTML=`<h2>Paquete documental oficial · 18 formatos</h2><p class="muted">Versión 1.0 · Cada formato puede generarse, editarse, imprimirse o guardarse como PDF desde el diálogo de impresión.</p><div class="notice">Los textos de autorizaciones son modelos de trabajo. Deben ser revisados por la institución anfitriona y por asesoría jurídica antes de recoger datos o firmas. Complete los datos del responsable en Identidad y datos.</div>${cats.map(cat=>`<h3>${esc(cat)}</h3><div class="grid">${F.filter(f=>f.cat===cat).map(f=>`<article class="card"><span class="pill">${f.id}</span><h3>${esc(f.title)}</h3><p class="muted small">${esc(f.intro.slice(0,130))}${f.intro.length>130?'…':''}</p><button class="btn primary" data-form="${f.id}">Generar formato</button></article>`).join('')}</div>`).join('')}`;}
-  function generateForm(id,saved){const f=F.find(x=>x.id===id);if(!f)return;currentForm=f;currentRecord=saved||null;const pre={fecha:today(),date:today(),...(saved?saved.values:{})};$('#sp-content').innerHTML=`<h2>${f.id} · ${esc(f.title)}</h2><p class="muted">${esc(f.intro)}</p><form id="sp-doc-form" data-form="${f.id}">${data.participants.length?`<div class="field"><label>Precargar datos de un participante (opcional)</label><select id="sp-prefill-participant"><option value="">Seleccionar participante…</option>${data.participants.map(p=>`<option value="${esc(p.id)}">${esc(p.name||'Participante')} · ${esc(p.age||'')}</option>`).join('')}</select></div>`:''}<div class="formgrid">${f.fields.map(([n,l,t,req,opts])=>field(n,l,t,pre[n]||'',opts||[],!!req)).join('')}</div><div class="toolbar"><button class="btn primary" type="submit">Guardar borrador</button><button class="btn" type="button" id="sp-print-form">Imprimir / Guardar PDF</button><button class="btn" type="button" data-go="formatos">Volver al catálogo</button></div></form>`;}
-  function printForm(f,values){const s=data.settings;const fields=f.fields.map(([n,l,t])=>`<section><b>${esc(l)}</b><div class="answer">${esc(values[n]||'').replace(/\n/g,'<br>')||'&nbsp;'}</div></section>`).join('');const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${f.id} - ${esc(f.title)}</title><style>@page{margin:17mm}body{font:11pt/1.5 Georgia,serif;color:#222}header{text-align:center;border-bottom:3px solid #1f3a2e;padding-bottom:12px;margin-bottom:18px}h1{font-size:20pt;color:#1f3a2e;margin:3px}h2{font-size:15pt;margin:15px 0}small{color:#555}.meta{display:flex;justify-content:space-between;font:9pt Arial;margin-top:12px}.intro{background:#f5f0e6;padding:10px;border-left:4px solid #b85d3b}section{margin:12px 0;break-inside:avoid}section b{font: bold 9pt Arial;color:#37443a}.answer{min-height:24px;border-bottom:1px solid #aaa;padding:4px 0;white-space:normal}.sign{display:flex;gap:35px;margin-top:45px}.sign div{border-top:1px solid #222;flex:1;padding-top:5px;font-size:9pt}.foot{border-top:1px solid #aaa;margin-top:28px;padding-top:8px;font:8pt Arial;color:#555}button{padding:9px 14px}@media print{button{display:none}}</style></head><body><header>${s.logo?`<div><img src="${esc(s.logo)}" alt="Logo institucional" style="max-width:105px;max-height:75px;object-fit:contain"></div>`:''}<div><b>${esc(s.organization)}</b></div><h1>${esc(s.project)}</h1><div><i>${esc(s.motto)}</i></div><div>${esc(s.territory)}</div><div class="meta"><span>${f.id} · VERSIÓN ${VERSION}</span><span>Fecha de generación: ${today()}</span></div></header><h2>${esc(f.title)}</h2><p class="intro">${esc(f.intro)}</p>${fields}<div class="sign"><div>Firma / nombre del participante (si aplica)</div><div>Firma del acudiente / responsable</div></div><div class="sign"><div>Revisión institucional</div><div>Fecha</div></div><div class="foot">Documento de trabajo de ${esc(s.organization)}. Uso sujeto a revisión y aprobación institucional. Proteja los datos personales; no distribuir sin autorización. Responsable: ${esc(s.responsible||'Por completar')} · Contacto: ${esc(s.email||'Por completar')}</div><script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`;const w=window.open('','_blank');if(!w){toast('Permite ventanas emergentes para imprimir.','error');return;}w.document.open();w.document.write(html);w.document.close();}
-  function docsView(){ $('#sp-content').innerHTML=`<h2>Centro documental</h2><p class="muted">Adjunta documentos escaneados o digitales y asócialos a un registro. El archivo queda almacenado en este navegador.</p><div class="notice">No se cifra ni sincroniza automáticamente. No adjuntes documentos de identidad, historias clínicas ni autorizaciones reales de menores en esta versión de prueba.</div><form id="sp-upload" class="card"><div class="formgrid"><div class="field"><label>Archivo (máximo 20 MB)</label><input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt"></div><div class="field"><label>Categoría</label><select name="category">${['Inscripción','Autorización de participación','Imagen y video','Publicación','Emergencias','Entrega y recogida','Asistencia','Seguimiento','Producción literaria','Evidencia de encuentro','Aliados','Aportes','Gastos','Evaluación','Otro'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Relacionado con (código o referencia)</label><input name="ownerId" placeholder="Ej. participante / encuentro"></div><div class="field"><label>Estado documental</label><select name="status"><option>Formato generado</option><option>Diligenciado</option><option>Firmado</option><option>Recibido</option><option>Verificado</option><option>Pendiente</option><option>No autorizado</option></select></div><div class="field wide"><label>Observaciones</label><textarea name="notes"></textarea></div></div><button class="btn primary">Adjuntar archivo</button></form><input id="sp-replace-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.odt,.txt" hidden><div id="sp-doc-list" class="card">Cargando documentos…</div>`;loadDocs(); }
-  async function loadDocs(){try{const files=await dbAll();const savedForms=data.documents.filter(x=>x.formId);data.documents=[...savedForms,...files.map(x=>({id:x.id,name:x.name,category:x.category,ownerId:x.ownerId,status:x.status,notes:x.notes,date:x.date,size:x.size}))];const box=$('#sp-doc-list');if(!box)return;box.innerHTML=(files.length||savedForms.length)?savedForms.map(x=>`<div class="item"><div><strong>${esc(x.formId)} · ${esc(x.title)}</strong><div class="muted small">${esc(x.status)} · ${new Date(x.date).toLocaleDateString('es-CO')}</div></div><div class="actions"><button class="btn" data-viewform="${x.id}">Abrir / editar</button></div></div>`).join('')+files.map(x=>`<div class="item"><div><strong>${esc(x.name)}</strong><div class="muted small">${esc(x.category)} · ${esc(x.status)} · ${esc(x.ownerId||'Sin asociación')} · ${new Date(x.date).toLocaleDateString('es-CO')}</div><div class="small">${esc(x.notes||'')}</div></div><div class="actions"><button class="btn" data-openfile="${x.id}">Abrir</button><button class="btn" data-downloadfile="${x.id}">Descargar</button><button class="btn" data-replacefile="${x.id}">Reemplazar</button><button class="btn danger" data-removefile="${x.id}">Eliminar</button></div></div>`).join(''):'<div class="empty">No hay archivos adjuntos.</div>'; }catch(e){const b=$('#sp-doc-list');if(b)b.textContent='No fue posible abrir el almacenamiento de archivos: '+e.message;}}
-  async function settingsView(){const s=data.settings;$('#sp-content').innerHTML=`<h2>Identidad y datos del proyecto</h2><form id="sp-settings" class="card"><div class="formgrid">${field('organization','Organización','text',s.organization)}${field('project','Nombre del proyecto','text',s.project)}${field('motto','Lema','text',s.motto)}${field('territory','Territorio','text',s.territory)}${field('responsible','Responsable del tratamiento / contacto institucional','text',s.responsible)}${field('email','Correo institucional','email',s.email)}${field('phone','Teléfono institucional','tel',s.phone)}${field('logo','URL de logo (opcional)','url',s.logo)}</div><button class="btn primary">Guardar identidad</button></form><div class="notice">Antes de imprimir autorizaciones, complete responsable y contacto, y valide el texto con la institución anfitriona. La URL del logo se usa solo en los documentos generados.</div>`;}
-  function backupView(){ $('#sp-content').innerHTML=`<h2>Respaldo y recuperación</h2><p>Exporta o importa los registros y metadatos del proyecto. Los archivos adjuntos de IndexedDB no se incluyen en este JSON.</p><div class="toolbar"><button class="btn primary" id="sp-export">Exportar respaldo JSON</button><label class="btn">Importar respaldo JSON<input id="sp-import" type="file" accept="application/json" hidden></label></div><div class="notice">Guarda el respaldo en un lugar protegido. El JSON puede contener datos personales: no lo compartas por canales públicos.</div>`;}
+  const STAGES_8 = [
+    { num: '01', key: 'PLANEAMOS', label: 'PLANEAMOS', sub: 'En preparación' },
+    { num: '02', key: 'CONVOCAMOS', label: 'CONVOCAMOS', sub: 'En preparación' },
+    { num: '03', key: 'INSCRIBIMOS', label: 'INSCRIBIMOS', sub: 'En preparación' },
+    { num: '04', key: 'AUTORIZAMOS', label: 'AUTORIZAMOS', sub: 'En preparación' },
+    { num: '05', key: 'APRENDEMOS', label: 'APRENDEMOS', sub: 'En preparación' },
+    { num: '06', key: 'CREAMOS', label: 'CREAMOS', sub: 'Pendiente' },
+    { num: '07', key: 'COMPARTIMOS', label: 'COMPARTIMOS', sub: 'Pendiente' },
+    { num: '08', key: 'EVALUAMOS', label: 'EVALUAMOS', sub: 'En preparación' }
+  ];
 
-  // Eventos delegados: ningún listener ni función de la app anfitriona se sustituye.
-  shadow.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='sp-launch'){open();return;}if(b.id==='sp-close'){close();return;}if(b.dataset.go){go(b.dataset.go);return;}if(b.dataset.form){generateForm(b.dataset.form);return;}if(b.dataset.viewform){const x=data.documents.find(z=>z.id===b.dataset.viewform);if(x)generateForm(x.formId,x);return;}if(b.dataset.new){editor(b.dataset.new);return;}if(b.dataset.edit){editor(b.dataset.edit,b.dataset.id);return;}if(b.dataset.delete){if(confirm('¿Eliminar este registro?')){data[b.dataset.delete]=data[b.dataset.delete].filter(x=>x.id!==b.dataset.id);save();render();}return;}if(b.id==='sp-print-form'){if(currentForm){const form=$('#sp-doc-form');const v=Object.fromEntries(new FormData(form).entries());printForm(currentForm,v);}return;}if(b.id==='sp-export'){const blob=new Blob([JSON.stringify({version:VERSION,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'});downloadBlob(blob,'semillas_palabras_respaldo_'+today()+'.json');return;}if(b.dataset.openfile||b.dataset.downloadfile){const id=b.dataset.openfile||b.dataset.downloadfile;const files=await dbAll();const x=files.find(z=>z.id===id);if(x){const url=URL.createObjectURL(x.blob);if(b.dataset.openfile){window.open(url,'_blank');}else{const a=document.createElement('a');a.href=url;a.download=x.name;a.click();}setTimeout(()=>URL.revokeObjectURL(url),60000);}return;}if(b.dataset.replacefile){replaceTarget=b.dataset.replacefile;$('#sp-replace-file')?.click();return;}if(b.dataset.removefile){if(confirm('¿Eliminar este archivo adjunto?')){await dbDelete(b.dataset.removefile);loadDocs();}return;}});
-  shadow.addEventListener('submit',async e=>{e.preventDefault();const form=e.target;if(form.id==='sp-record-form'){const key=form.dataset.key;const v=Object.fromEntries(new FormData(form).entries());const id=form.dataset.id||uid(key.slice(0,3).toUpperCase());const old=data[key].find(x=>x.id===id)||{};const item={...old,...v,id,updatedAt:new Date().toISOString()};if(!form.dataset.id)item.createdAt=item.updatedAt;const i=data[key].findIndex(x=>x.id===id);if(i<0)data[key].push(item);else data[key][i]=item;save();go(({participants:'participantes',workshops:'talleres',activities:'actividades',readings:'lecturas',productions:'producciones',allies:'aliados',activities:'actividades',readings:'lecturas',contributions:'finanzas',expenses:'finanzas'}[key])||'panel');return;}
-    if(form.id==='sp-doc-form'){const f=F.find(x=>x.id===form.dataset.form);const v=Object.fromEntries(new FormData(form).entries());const rec={...(currentRecord||{}),id:currentRecord?.id||uid('FORM'),formId:f.id,title:f.title,values:v,date:new Date().toISOString(),status:'Formato generado'};const ix=data.documents.findIndex(x=>x.id===rec.id);if(ix<0)data.documents.push(rec);else data.documents[ix]=rec;currentRecord=rec;save();toast('Borrador del formato guardado');return;}
-    if(form.id==='sp-settings'){Object.assign(data.settings,Object.fromEntries(new FormData(form).entries()));save();return;}
-    if(form.id==='sp-upload'){const fd=new FormData(form),file=fd.get('file');if(!file||file.size>20*1024*1024){toast('Selecciona un archivo de máximo 20 MB.','error');return;}const item={id:uid('FILE'),name:file.name,type:file.type,blob:file,category:fd.get('category'),ownerId:fd.get('ownerId'),status:fd.get('status'),notes:fd.get('notes'),date:new Date().toISOString(),size:file.size};try{await dbPut(item);form.reset();toast('Archivo adjuntado');loadDocs();}catch(err){toast('No fue posible guardar el archivo: '+err.message,'error');}return;}
+  const PHASE_CARDS = [
+    { key: 'PLANEAMOS', title: 'PLANEAMOS', desc: 'Formulación, metas y sostenimiento en Comuna 8.' },
+    { key: 'CONVOCAMOS', title: 'CONVOCAMOS', desc: 'Alianzas comunitarias, mesas y difusión.' },
+    { key: 'INSCRIBIMOS', title: 'INSCRIBIMOS', desc: 'Registro de participantes y cuidadores.' },
+    { key: 'AUTORIZAMOS', title: 'AUTORIZAMOS', desc: 'Formatos de privacidad y autorizaciones.' },
+    { key: 'APRENDEMOS', title: 'APRENDEMOS', desc: 'Talleres mensuales de lectura y escritura.' },
+    { key: 'CREAMOS', title: 'CREAMOS', desc: 'Producción literaria y textos creativos.' },
+    { key: 'COMPARTIMOS', title: 'COMPARTIMOS', desc: 'Muestra comunitaria y circulación.' },
+    { key: 'EVALUAMOS', title: 'EVALUAMOS', desc: 'Indicadores, asistencia y retroalimentación.' }
+  ];
+
+  const STATUS_OPTS = ['En preparación', 'Pendiente', 'En curso', 'Listo'];
+
+  const DEFAULT_DATA = {
+    role: 'Administradora',
+    activeModule: 1,
+    editingId: null,
+    selectedFormat: 'ficha_lectura',
+    syncStatus: 'Listo para sincronizar',
+    lastSyncAt: null,
+    project: {
+      name: 'SEMILLAS DE PALABRAS — Plataforma de Lectura y Escritura Creativa',
+      quote: '«Cada persona tiene una historia. Cada historia merece un espacio.»',
+      initiative: 'Letras Para Todos',
+      territory: 'Comuna 8 - Villa Hermosa, Medellín, Antioquia, Colombia',
+      population: 'Niñas, niños y jóvenes (10 a 13 años y comunitario)',
+      capacityDuration: '18 módulos · Encuentros de 90 minutos',
+      frequency: 'Encuentro mensual / semanal (90 minutos)',
+      refreshments: 'Refrigerios gestionados por Marli’s Friedies, sujeto a disponibilidad y coordinación.',
+      about: 'Semillas de Palabras es una iniciativa de lectura y escritura creativa en la Comuna 8 - Villa Hermosa de Medellín, pensada para que niñas, niños y jóvenes cultiven su voz, escuchen otras historias y conviertan sus vivencias en relatos.',
+      metaInscritos: 15,
+      metaHabilitados: 3,
+      metaEncuentros: 3,
+      encuentrosRealizados: 1,
+      phases: {
+        PLANEAMOS: 'En preparación',
+        CONVOCAMOS: 'En preparación',
+        INSCRIBIMOS: 'En preparación',
+        AUTORIZAMOS: 'En preparación',
+        APRENDEMOS: 'En preparación',
+        CREAMOS: 'Pendiente',
+        COMPARTIMOS: 'Pendiente',
+        EVALUAMOS: 'En preparación'
+      }
+    },
+    records: []
+  };
+
+  let data = structuredClone(DEFAULT_DATA);
+  let idb = null;
+  let rtdbListenerAttached = false;
+  let remoteApplyLock = false;
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  const uid = (p = 'SP') => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+  function logoImgHtml(sizePx = 42, extraStyle = '') {
+    return `<img src="${esc(LOGO_SRC)}" alt="Logo Letras Para Todos" width="${sizePx}" height="${sizePx}" style="width:${sizePx}px;height:${sizePx}px;border-radius:999px;object-fit:cover;border:2px solid #C59B48;background:#0d0d0d;flex-shrink:0;${extraStyle}" onerror="this.style.display='none';" />`;
+  }
+
+  function openIDB() {
+    return new Promise((resolve) => {
+      if (!window.indexedDB) return resolve(null);
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains(DB_STORE)) d.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = (e) => { idb = e.target.result; resolve(idb); };
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== 'object') return structuredClone(DEFAULT_DATA);
+    const merged = structuredClone(DEFAULT_DATA);
+    if (raw.role) merged.role = raw.role;
+    if (raw.activeModule) merged.activeModule = Number(raw.activeModule) || 1;
+    if (raw.selectedFormat) merged.selectedFormat = raw.selectedFormat;
+    if (raw.project && typeof raw.project === 'object') {
+      merged.project = { ...merged.project, ...raw.project };
+      merged.project.phases = { ...merged.project.phases, ...(raw.project.phases || {}) };
+    }
+    if (Array.isArray(raw.records)) {
+      merged.records = raw.records.filter(r => r && r.id);
+    }
+    if (raw.lastSyncAt) merged.lastSyncAt = raw.lastSyncAt;
+    return merged;
+  }
+
+  function mergeRecords(a = [], b = []) {
+    const map = new Map();
+    [...a, ...b].forEach((rec) => {
+      if (!rec || !rec.id) return;
+      const prev = map.get(rec.id);
+      if (!prev) {
+        map.set(rec.id, rec);
+      } else {
+        const t1 = new Date(rec.updatedAt || rec.createdAt || 0).getTime();
+        const t2 = new Date(prev.updatedAt || prev.createdAt || 0).getTime();
+        if (t1 >= t2) map.set(rec.id, rec);
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getFirebaseDatabaseInstance() {
+    try {
+      if (window.firebase && typeof window.firebase.database === 'function') {
+        return window.firebase.database();
+      }
+      if (window.db && typeof window.db.ref === 'function') {
+        return window.db;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function pushToRealtimeDB(snapshot) {
+    const rtdb = getFirebaseDatabaseInstance();
+    if (!rtdb) return false;
+    try {
+      await rtdb.ref(RTDB_NODE).set({
+        ...snapshot,
+        updatedAt: Date.now(),
+        source: 'semillas_de_palabras_ui'
+      });
+      data.syncStatus = 'Sincronizado en tiempo real';
+      data.lastSyncAt = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+      return true;
+    } catch (_) {
+      data.syncStatus = 'Guardado local (sin conexión RTDB)';
+      return false;
+    }
+  }
+
+  function attachRealtimeListener() {
+    if (rtdbListenerAttached) return;
+    const rtdb = getFirebaseDatabaseInstance();
+    if (!rtdb) return;
+    rtdbListenerAttached = true;
+    try {
+      rtdb.ref(RTDB_NODE).on('value', (snap) => {
+        if (remoteApplyLock) return;
+        const val = snap.val();
+        if (!val || typeof val !== 'object') return;
+        remoteApplyLock = true;
+        try {
+          const remoteNorm = normalizeState(val);
+          const mergedRecs = mergeRecords(data.records, remoteNorm.records);
+          const localStamp = new Date(data.project?.lastModified || 0).getTime();
+          const remoteStamp = new Date(remoteNorm.project?.lastModified || val.updatedAt || 0).getTime();
+          data.records = mergedRecs;
+          if (remoteStamp >= localStamp && val.project) {
+            data.project = { ...data.project, ...remoteNorm.project };
+            if (remoteNorm.selectedFormat) data.selectedFormat = remoteNorm.selectedFormat;
+          }
+          data.syncStatus = 'Sincronizado en tiempo real';
+          data.lastSyncAt = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+          saveLocalOnly(false);
+          if (isModalOpen()) renderModal();
+        } finally {
+          setTimeout(() => { remoteApplyLock = false; }, 120);
+        }
+      });
+    } catch (_) {}
+  }
+
+  function saveLocalOnly(updateTimestamp = true) {
+    if (updateTimestamp) {
+      data.project.lastModified = new Date().toISOString();
+    }
+    const cleanPayload = {
+      role: data.role,
+      activeModule: data.activeModule,
+      selectedFormat: data.selectedFormat,
+      project: data.project,
+      records: data.records,
+      lastSyncAt: data.lastSyncAt,
+      savedTimestamp: Date.now()
+    };
+    try {
+      localStorage.setItem(STORE, JSON.stringify(cleanPayload));
+    } catch (_) {}
+    if (idb) {
+      try {
+        const tx = idb.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(cleanPayload, 'state_v2');
+      } catch (_) {}
+    }
+    return cleanPayload;
+  }
+
+  async function saveAll(syncCloud = true) {
+    const cleanPayload = saveLocalOnly(true);
+    if (syncCloud) {
+      await pushToRealtimeDB(cleanPayload);
+      if (typeof window.sincronizarBitacoraNube === 'function' && window.state) {
+        try {
+          window.sincronizarBitacoraNube({
+            records: window.state.records || [],
+            files: window.state.files || [],
+            folders: window.state.folders || [],
+            collections: window.state.collections || [],
+            settings: window.state.settings || {},
+            semillasPalabras: cleanPayload,
+            savedTimestamp: Date.now()
+          });
+        } catch (_) {}
+      }
+    }
+    if (isModalOpen()) renderModal();
+  }
+
+  async function loadAll() {
+    await openIDB();
+    let lsData = null;
+    let idbData = null;
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (raw) lsData = JSON.parse(raw);
+    } catch (_) {}
+    if (idb) {
+      idbData = await new Promise((resolve) => {
+        try {
+          const tx = idb.transaction(DB_STORE, 'readonly');
+          const req = tx.objectStore(DB_STORE).get('state_v2');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+      });
+    }
+    const base = normalizeState(idbData || lsData || DEFAULT_DATA);
+    if (lsData && idbData) {
+      base.records = mergeRecords(idbData.records || [], lsData.records || []);
+    }
+    data = base;
+    attachRealtimeListener();
+
+    const rtdb = getFirebaseDatabaseInstance();
+    if (rtdb) {
+      try {
+        const snap = await rtdb.ref(RTDB_NODE).once('value');
+        const val = snap.val();
+        if (val && typeof val === 'object') {
+          const remoteNorm = normalizeState(val);
+          data.records = mergeRecords(data.records, remoteNorm.records);
+          const lTime = new Date(data.project.lastModified || 0).getTime();
+          const rTime = new Date(remoteNorm.project.lastModified || val.updatedAt || 0).getTime();
+          if (rTime >= lTime) {
+            data.project = { ...data.project, ...remoteNorm.project };
+            if (remoteNorm.selectedFormat) data.selectedFormat = remoteNorm.selectedFormat;
+          }
+          data.syncStatus = 'Sincronizado en tiempo real';
+          data.lastSyncAt = new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+          saveLocalOnly(false);
+        }
+      } catch (_) {}
+    }
+  }
+
+  const host = document.createElement('div');
+  host.id = 'sp-isolated-host';
+  host.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483000;font-family:Inter,system-ui,sans-serif;';
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+
+  const styleEl = document.createElement('style');
+  styleEl.textContent = `
+    * { box-sizing: border-box; }
+    .sp-fab {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #1F3A2E; color: #FFFDF9; border: 1px solid #C59B48;
+      border-radius: 999px; padding: 7px 16px 7px 8px; font-size: 13px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+    }
+    .sp-fab:hover { background: #294b3c; }
+    .sp-backdrop {
+      position: fixed; inset: 0; background: rgba(16, 20, 18, 0.68);
+      backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center;
+      padding: 14px; z-index: 2147483010;
+    }
+    .sp-backdrop.hidden { display: none; }
+    .sp-modal {
+      width: 100%; max-width: 1220px; max-height: 92vh; overflow-y: auto;
+      background: #FAF7F2; color: #2B2D2F; border-radius: 18px;
+      border: 1px solid #DFD6C7; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+      padding: 18px 20px 24px;
+    }
+    .sp-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: #FFFDF9; border: 1px solid #DFD6C7; border-radius: 14px; padding: 12px 16px;
+    }
+    .sp-brand-row { display: flex; align-items: center; gap: 12px; }
+    .sp-brand-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; background: #EFE8DC; color: #1F3A2E; font-size: 11px; font-weight: 700;
+    }
+    .sp-demo-pill {
+      padding: 4px 10px; border-radius: 999px; background: #F4E6C8; color: #7C5312;
+      font-size: 11px; font-weight: 700; border: 1px solid #E2C488;
+    }
+    .sp-btn-primary {
+      background: #B85D3B; color: #FFFDF9; border: none; border-radius: 9px;
+      padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .sp-btn-primary:hover { opacity: 0.92; }
+    .sp-btn-forest {
+      background: #1F3A2E; color: #FFFDF9; border: none; border-radius: 9px;
+      padding: 8px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sp-btn-ghost {
+      background: #FFFDF9; color: #2B2D2F; border: 1px solid #DFD6C7; border-radius: 9px;
+      padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sp-btn-ghost:hover { border-color: #C59B48; }
+    .sp-select, .sp-input, .sp-textarea {
+      width: 100%; background: #FFFDF9; color: #2B2D2F; border: 1px solid #DFD6C7;
+      border-radius: 8px; padding: 7px 10px; font-size: 12.5px; font-family: inherit;
+    }
+    .sp-select.compact { width: auto; padding: 6px 10px; font-size: 12px; }
+    .sp-textarea { min-height: 68px; resize: vertical; }
+    .sp-mod-strip {
+      display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px; margin-top: 10px;
+      border-bottom: 1px solid #DFD6C7;
+    }
+    .sp-mod-chip {
+      white-space: nowrap; padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid #DFD6C7; background: #FFFDF9; color: #3D403E; cursor: pointer;
+    }
+    .sp-mod-chip.active {
+      background: #1F3A2E; color: #FFFDF9; border-color: #1F3A2E;
+    }
+    .sp-card {
+      background: #FFFDF9; border: 1px solid #DFD6C7; border-radius: 14px; padding: 16px; margin-top: 12px;
+    }
+    .sp-route-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin-top: 10px;
+    }
+    .sp-route-step {
+      border: 1px solid #DFD6C7; border-radius: 10px; padding: 8px 10px; background: #FAF7F2; text-align: left;
+    }
+    .sp-route-step.ready { border-color: #2E7D5B; background: #EEF8F2; }
+    .sp-progress-bar {
+      height: 7px; background: #E7DEC9; border-radius: 999px; overflow: hidden; margin-top: 10px;
+    }
+    .sp-progress-fill {
+      height: 100%; background: #2E7D5B; transition: width 0.25s ease;
+    }
+    .sp-hero {
+      display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; align-items: start;
+    }
+    @media (max-width: 820px) { .sp-hero { grid-template-columns: 1fr; } }
+    .sp-ficha-box {
+      background: #F6F0E4; border: 1px solid #DFD6C7; border-radius: 12px; padding: 14px;
+    }
+    .sp-phases-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px;
+    }
+    .sp-phase-box {
+      border: 1px solid #DFD6C7; border-radius: 10px; padding: 10px 12px; background: #FAF7F2;
+    }
+    .sp-kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    .sp-kpi {
+      background: #FFFDF9; border: 1px solid #DFD6C7; border-radius: 12px; padding: 12px 14px;
+    }
+    .sp-kpi-num { font-size: 20px; font-weight: 800; color: #1F3A2E; margin-top: 4px; }
+    .sp-18-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    .sp-18-tile {
+      background: #FFFDF9; border: 1px solid #DFD6C7; border-radius: 12px; padding: 12px;
+      text-align: left; cursor: pointer; transition: border-color 0.15s, transform 0.15s;
+    }
+    .sp-18-tile:hover { border-color: #B85D3B; transform: translateY(-1px); }
+    .sp-form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 10px;
+    }
+    .sp-field label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; color: #3D403E; }
+    .sp-rec-item {
+      border: 1px solid #DFD6C7; border-radius: 10px; padding: 11px 14px; background: #FAF7F2;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px;
+    }
+    .sp-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid #DFD6C7; font-size: 11.5px; color: #5A5854;
+    }
+    .sp-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .sp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #EFE8DC; color: #1F3A2E; font-weight: 600; }
+  `;
+  shadow.appendChild(styleEl);
+
+  const container = document.createElement('div');
+  shadow.appendChild(container);
+
+  function isModalOpen() {
+    const bd = shadow.getElementById('sp-backdrop');
+    return bd && !bd.classList.contains('hidden');
+  }
+
+  function openModal(modId) {
+    if (modId) data.activeModule = Number(modId) || 1;
+    data.editingId = null;
+    renderModal();
+    const bd = shadow.getElementById('sp-backdrop');
+    if (bd) bd.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    data.editingId = null;
+    const bd = shadow.getElementById('sp-backdrop');
+    if (bd) bd.classList.add('hidden');
+  }
+
+  function getCompletionPercent() {
+    const vals = Object.values(data.project.phases || {});
+    if (!vals.length) return 31;
+    const score = vals.reduce((acc, st) => {
+      if (st === 'Listo') return acc + 100;
+      if (st === 'En curso') return acc + 65;
+      if (st === 'En preparación') return acc + 30;
+      return acc + 5;
+    }, 0);
+    return Math.min(100, Math.max(10, Math.round(score / vals.length)));
+  }
+
+  function getStats() {
+    const inscritosCount = data.records.filter(r => r.moduleId === 7 || r.moduleId === 8).length;
+    const habilitadosCount = data.records.filter(r => (r.moduleId === 8 || r.moduleId === 10) && (r.habilitado === 'Sí' || r.estado === 'Habilitado' || r.estado === 'Listo')).length;
+    const asistenciaCount = data.records.filter(r => r.moduleId === 9).length;
+    const produccionesCount = data.records.filter(r => r.moduleId === 12).length;
+    return {
+      inscritos: inscritosCount > 0 ? inscritosCount : 3,
+      metaInscritos: Number(data.project.metaInscritos) || 15,
+      habilitados: habilitadosCount > 0 ? habilitadosCount : 1,
+      metaHabilitados: Number(data.project.metaHabilitados) || 3,
+      encuentros: asistenciaCount > 0 ? asistenciaCount : (Number(data.project.encuentrosRealizados) || 1),
+      metaEncuentros: Number(data.project.metaEncuentros) || 3,
+      producciones: produccionesCount > 0 ? produccionesCount : 2
+    };
+  }
+
+  function printDocument(htmlBody, docTitle) {
+    let area = document.getElementById('print-area');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'print-area';
+      document.body.appendChild(area);
+    }
+    area.innerHTML = `
+      <div style="font-family:'Libre Baskerville',Georgia,serif;color:#111;">
+        <div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #1F3A2E;padding-bottom:12px;margin-bottom:16px;">
+          ${logoImgHtml(64)}
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#B85D3B;font-weight:700;">
+              ${esc(data.project.initiative)} · ${esc(data.project.territory)}
+            </div>
+            <h1 style="margin:4px 0 0;font-size:20px;color:#1F3A2E;">${esc(docTitle)}</h1>
+          </div>
+        </div>
+        ${htmlBody}
+      </div>
+    `;
+    window.print();
+  }
+
+  function printRecord(rec) {
+    const rows = Object.entries(rec.fields || {})
+      .filter(([_, v]) => v !== '' && v !== null && v !== undefined)
+      .map(([k, v]) => `<p style="margin:6px 0;"><strong>${esc(k.replaceAll('_', ' '))}:</strong> ${esc(v)}</p>`)
+      .join('');
+    printDocument(`
+      <p><strong>Módulo:</strong> ${esc(rec.moduleTitle || '')} · <strong>Fecha:</strong> ${esc(rec.date || '')}</p>
+      ${rows || '<p>Sin campos adicionales registrados.</p>'}
+    `, rec.title || 'Registro de Semillas de Palabras');
+  }
+
+  function renderPrintableFormatView(formatKey) {
+    const lecturas = data.records.filter(r => r.moduleId === 5 || r.moduleId === 6);
+    const asistencias = data.records.filter(r => r.moduleId === 9);
+    const permisos = data.records.filter(r => r.moduleId === 10);
+    const producciones = data.records.filter(r => r.moduleId === 12);
+
+    if (formatKey === 'asistencia') {
+      return `
+        <div class="sp-card">
+          <h4 style="margin:0 0 6px;">Formato imprimible — Planilla de Asistencia</h4>
+          <p style="margin:0 0 10px;font-size:12px;color:#5A5854;">Territorio: ${esc(data.project.territory)} · Registros de asistencia: ${asistencias.length}</p>
+          <button type="button" class="sp-btn-forest" id="sp-print-fmt-btn">Imprimir planilla de asistencia</button>
+        </div>
+      `;
+    }
+    if (formatKey === 'permisos') {
+      return `
+        <div class="sp-card">
+          <h4 style="margin:0 0 6px;">Formato imprimible — Autorización y Consentimiento</h4>
+          <p style="margin:0 0 10px;font-size:12px;color:#5A5854;">Iniciativa: ${esc(data.project.initiative)} · Registros de autorización: ${permisos.length}</p>
+          <button type="button" class="sp-btn-forest" id="sp-print-fmt-btn">Imprimir formato de autorización</button>
+        </div>
+      `;
+    }
+    if (formatKey === 'informe_general') {
+      return `
+        <div class="sp-card">
+          <h4 style="margin:0 0 6px;">Formato imprimible — Informe General del Proyecto</h4>
+          <p style="margin:0 0 10px;font-size:12px;color:#5A5854;">Avance: ${getCompletionPercent()}% · Registros totales: ${data.records.length} · Producciones: ${producciones.length}</p>
+          <button type="button" class="sp-btn-forest" id="sp-print-fmt-btn">Imprimir informe general</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="sp-card">
+        <h4 style="margin:0 0 6px;">Formato imprimible — Ficha Técnica y Análisis Literario</h4>
+        <p style="margin:0 0 10px;font-size:12px;color:#5A5854;">Incluye control de lectura, ficha técnica, contexto sociopolítico, análisis literario, personajes, citas, glosario y valoración crítica (${lecturas.length} fichas en Banco de lecturas).</p>
+        <button type="button" class="sp-btn-forest" id="sp-print-fmt-btn">Imprimir ficha técnica y análisis</button>
+      </div>
+    `;
+  }
+
+  function getFormatHtmlForPrint(formatKey) {
+    if (formatKey === 'asistencia') {
+      const rows = data.records.filter(r => r.moduleId === 9).map((r, i) => `
+        <tr><td style="border:1px solid #999;padding:6px;">${i + 1}</td><td style="border:1px solid #999;padding:6px;">${esc(r.title)}</td><td style="border:1px solid #999;padding:6px;">${esc(r.date || '')}</td><td style="border:1px solid #999;padding:6px;">${esc(r.fields?.estado || 'Presente')}</td><td style="border:1px solid #999;padding:6px;"></td></tr>
+      `).join('') || `<tr><td colspan="5" style="border:1px solid #999;padding:8px;">Espacio para registro manual de asistentes en sesión.</td></tr>`;
+      return `<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="border:1px solid #999;padding:6px;">#</th><th style="border:1px solid #999;padding:6px;">Participante / Sesión</th><th style="border:1px solid #999;padding:6px;">Fecha</th><th style="border:1px solid #999;padding:6px;">Estado</th><th style="border:1px solid #999;padding:6px;">Firma / Observación</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    if (formatKey === 'permisos') {
+      return `
+        <p>Yo, _________________________________________, identificado/a con C.C. _______________________, en calidad de madre, padre o acudiente responsable, autorizo la participación de _________________________________________ en las actividades de <strong>${esc(data.project.name)}</strong> (${esc(data.project.territory)}).</p>
+        <p style="margin-top:24px;">Firma acudiente: _____________________________ &nbsp;&nbsp; Fecha: ____/____/2026</p>
+      `;
+    }
+    if (formatKey === 'informe_general') {
+      const st = getStats();
+      return `
+        <p><strong>Proyecto:</strong> ${esc(data.project.name)}</p>
+        <p><strong>Territorio:</strong> ${esc(data.project.territory)}</p>
+        <p><strong>Avance general:</strong> ${getCompletionPercent()}% · <strong>Inscritos:</strong> ${st.inscritos}/${st.metaInscritos} · <strong>Habilitados:</strong> ${st.habilitados}/${st.metaHabilitados} · <strong>Encuentros:</strong> ${st.encuentros}/${st.metaEncuentros} · <strong>Producciones:</strong> ${st.producciones}</p>
+        <p><strong>Síntesis:</strong> ${esc(data.project.about)}</p>
+      `;
+    }
+    const sample = data.records.find(r => r.moduleId === 5 || r.moduleId === 6) || { title: 'Ficha Técnica y Análisis Literario', fields: {} };
+    const f = sample.fields || {};
+    return `
+      <p><strong>Título de la obra:</strong> ${esc(sample.title || '')} &nbsp;|&nbsp; <strong>Título original:</strong> ${esc(f.titulo_original || '')}</p>
+      <p><strong>Autor(a):</strong> ${esc(f.autor || '')} &nbsp;|&nbsp; <strong>Traductor(a):</strong> ${esc(f.traductor || '')} &nbsp;|&nbsp; <strong>Editorial:</strong> ${esc(f.editorial || '')}</p>
+      <p><strong>Lugar / Edición:</strong> ${esc(f.ciudad_edicion || '')} &nbsp;|&nbsp; <strong>Año:</strong> ${esc(f.anio_publicacion || '')} &nbsp;|&nbsp; <strong>Género:</strong> ${esc(f.tipo_lectura || '')} &nbsp;|&nbsp; <strong>Páginas:</strong> ${esc(f.numero_paginas || '')} &nbsp;|&nbsp; <strong>ISBN:</strong> ${esc(f.isbn_codigo || '')}</p>
+      <p><strong>Época / Movimiento:</strong> ${esc(f.movimiento_epoca || '')}</p>
+      <p><strong>Entorno sociopolítico e histórico:</strong> ${esc(f.entorno_sociopolitico || '')}</p>
+      <p><strong>Tema central y motivos:</strong> ${esc(f.tema_central_motivos || '')}</p>
+      <p><strong>Estructura y narrador:</strong> ${esc(f.estructura_narrador || '')}</p>
+      <p><strong>Estilo y recursos literarios:</strong> ${esc(f.estilo_recursos || '')}</p>
+      <p><strong>Síntesis argumental:</strong> ${esc(f.resumen_sintesis || '')}</p>
+      <p><strong>Personajes y dinámica:</strong> ${esc(f.personajes_lectura || '')} — ${esc(f.dinamica_personajes || '')}</p>
+      <p><strong>Citas destacadas:</strong> ${esc(f.cita || '')}</p>
+      <p><strong>Vocabulario y glosario:</strong> ${esc(f.vocabulario_lectura || '')} | ${esc(f.glosario_bitacora || '')}</p>
+      <p><strong>Valoración crítica y calificación:</strong> ${esc(f.relacion_escritura || '')} (${esc(f.calificacion_lectura || '')}) — ${esc(f.recomienda_libro || '')}</p>
+    `;
+  }
+
+  function getFieldsForModule(modId) {
+    if (modId === 5 || modId === 6) {
+      return [
+        { name: 'lector_nombre', label: '1. Control — Lector(a) / Facilitador(a)' },
+        { name: 'proposito_lectura', label: '1. Control — Propósito de lectura' },
+        { name: 'estado_lectura', label: '1. Control — Estado de lectura' },
+        { name: 'pagina_o_seccion', label: '1. Control — Avance (página / capítulo)' },
+        { name: 'titulo_original', label: '2. Ficha técnica — Título original' },
+        { name: 'autor', label: '2. Ficha técnica — Autor(a)' },
+        { name: 'traductor', label: '2. Ficha técnica — Traductor(a)' },
+        { name: 'editorial', label: '2. Ficha técnica — Editorial y colección' },
+        { name: 'ciudad_edicion', label: '2. Ficha técnica — Lugar y edición' },
+        { name: 'anio_publicacion', label: '2. Ficha técnica — Año de publicación / edición' },
+        { name: 'tipo_lectura', label: '2. Ficha técnica — Género / subgénero' },
+        { name: 'numero_paginas', label: '2. Ficha técnica — Número de páginas' },
+        { name: 'isbn_codigo', label: '2. Ficha técnica — ISBN / Registro' },
+        { name: 'movimiento_epoca', label: '3. Contexto — Época, lugar y movimiento literario' },
+        { name: 'entorno_sociopolitico', label: '3. Contexto — Entorno sociopolítico, histórico y cultural', area: true },
+        { name: 'tema_central_motivos', label: '4. Análisis — Tema central, subtemas y motivos', area: true },
+        { name: 'estructura_narrador', label: '4. Análisis — Estructura, voz narrativa y punto de vista', area: true },
+        { name: 'estilo_recursos', label: '4. Análisis — Estilo, lenguaje y recursos literarios', area: true },
+        { name: 'resumen_sintesis', label: '4. Análisis — Síntesis argumental y conflicto', area: true },
+        { name: 'personajes_lectura', label: '5. Personajes — Protagonistas, antagonistas y secundarios', area: true },
+        { name: 'dinamica_personajes', label: '5. Personajes — Relaciones de poder, vínculos y arquetipos', area: true },
+        { name: 'cita', label: '6. Textualidad — Citas o fragmentos destacados', area: true },
+        { name: 'vocabulario_lectura', label: '6. Textualidad — Vocabulario, giros y simbología', area: true },
+        { name: 'glosario_bitacora', label: '6. Textualidad — Glosario de términos y definiciones', area: true },
+        { name: 'relacion_escritura', label: '7. Valoración crítica — Conexiones y diálogo intertextual', area: true },
+        { name: 'calificacion_lectura', label: '7. Valoración crítica — Calificación (1 a 5)' },
+        { name: 'recomienda_libro', label: '7. Valoración crítica — Recomendación' }
+      ];
+    }
+    return [
+      { name: 'responsable', label: 'Responsable / Participante' },
+      { name: 'estado', label: 'Estado (En preparación / En curso / Listo)' },
+      { name: 'habilitado', label: 'Habilitado / Autorizado (Sí / No)' },
+      { name: 'resumen', label: 'Descripción / Notas', area: true },
+      { name: 'observaciones', label: 'Seguimiento / Observaciones', area: true }
+    ];
+  }
+
+  function renderModuleDetail(mod) {
+    const currentEdit = data.records.find(r => r.id === data.editingId) || null;
+    const modRecords = data.records.filter(r => r.moduleId === mod.id);
+    const fieldsDef = getFieldsForModule(mod.id);
+
+    const formInputsHtml = fieldsDef.map((f) => {
+      const val = currentEdit?.fields?.[f.name] ?? '';
+      return f.area
+        ? `<div class="sp-field" style="grid-column:1 / -1;"><label>${esc(f.label)}</label><textarea class="sp-textarea" data-fname="${esc(f.name)}">${esc(val)}</textarea></div>`
+        : `<div class="sp-field"><label>${esc(f.label)}</label><input type="text" class="sp-input" data-fname="${esc(f.name)}" value="${esc(val)}" /></div>`;
+    }).join('');
+
+    const listHtml = modRecords.map((rec) => `
+      <div class="sp-rec-item">
+        <div>
+          <span class="sp-badge">${esc(mod.code)}</span>
+          <strong style="margin-left:6px;font-size:13px;">${esc(rec.title)}</strong>
+          <div style="font-size:11.5px;color:#5A5854;margin-top:2px;">Fecha: ${esc(rec.date || '—')} · Actualizado: ${esc((rec.updatedAt || '').slice(0, 16).replace('T', ' '))}</div>
+        </div>
+        <div class="sp-row-actions">
+          <button type="button" class="sp-btn-ghost" data-edit-id="${esc(rec.id)}">Abrir / Editar</button>
+          <button type="button" class="sp-btn-ghost" data-print-id="${esc(rec.id)}">Imprimir</button>
+          <button type="button" class="sp-btn-ghost" data-del-id="${esc(rec.id)}">Eliminar</button>
+        </div>
+      </div>
+    `).join('') || `<p style="font-size:12px;color:#5A5854;margin-top:8px;">Aún no hay registros guardados en este módulo. Completa el formulario superior para crear uno.</p>`;
+
+    const formatsBlock = (mod.id === 17 || mod.id === 12) ? `
+      <div class="sp-card" style="background:#FBF8F1;">
+        <h4 style="margin:0 0 8px;">Formatos listos para imprimir</h4>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="sp-mod-chip ${data.selectedFormat === 'ficha_lectura' ? 'active' : ''}" data-fmt="ficha_lectura">Ficha Técnica y Análisis</button>
+          <button type="button" class="sp-mod-chip ${data.selectedFormat === 'asistencia' ? 'active' : ''}" data-fmt="asistencia">Planilla de Asistencia</button>
+          <button type="button" class="sp-mod-chip ${data.selectedFormat === 'permisos' ? 'active' : ''}" data-fmt="permisos">Autorización / Permiso</button>
+          <button type="button" class="sp-mod-chip ${data.selectedFormat === 'informe_general' ? 'active' : ''}" data-fmt="informe_general">Informe General</button>
+        </div>
+        ${renderPrintableFormatView(data.selectedFormat)}
+      </div>
+    ` : '';
+
+    return `
+      <div class="sp-card">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            ${logoImgHtml(46)}
+            <div>
+              <span class="sp-badge">${esc(mod.code)} · ${esc(mod.stage)}</span>
+              <h3 style="margin:6px 0 2px;font-size:17px;">${esc(mod.title)}</h3>
+              <p style="margin:0;font-size:12.5px;color:#5A5854;">${esc(mod.desc)}</p>
+            </div>
+          </div>
+          <button type="button" class="sp-btn-ghost" id="sp-back-home">← Volver al Tablero (18)</button>
+        </div>
+
+        <form id="sp-record-form" style="margin-top:14px;">
+          <div class="sp-form-grid">
+            <div class="sp-field">
+              <label>Título / Nombre del registro *</label>
+              <input type="text" class="sp-input" id="sp-rec-title" required value="${esc(currentEdit?.title || '')}" placeholder="Ej. Título de la obra, taller o participante" />
+            </div>
+            <div class="sp-field">
+              <label>Fecha</label>
+              <input type="date" class="sp-input" id="sp-rec-date" value="${esc(currentEdit?.date || new Date().toISOString().slice(0, 10))}" />
+            </div>
+          </div>
+          <div class="sp-form-grid">${formInputsHtml}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            <button type="submit" class="sp-btn-primary">${currentEdit ? 'Guardar cambios y sincronizar' : 'Guardar registro y sincronizar'}</button>
+            ${currentEdit ? `<button type="button" class="sp-btn-ghost" id="sp-cancel-edit">Nuevo registro</button>` : ''}
+          </div>
+        </form>
+      </div>
+
+      ${formatsBlock}
+
+      <div class="sp-card">
+        <h4 style="margin:0;">Registros de ${esc(mod.title)} (${modRecords.length})</h4>
+        ${listHtml}
+      </div>
+    `;
+  }
+
+  function renderHomeDashboard() {
+    const pct = getCompletionPercent();
+    const st = getStats();
+
+    const routeHtml = STAGES_8.map((step) => {
+      const stateVal = data.project.phases?.[step.key] || step.sub;
+      const isReady = stateVal === 'Listo';
+      return `
+        <div class="sp-route-step ${isReady ? 'ready' : ''}">
+          <div style="font-size:10.5px;font-weight:800;color:#1F3A2E;">${esc(step.num)} ${esc(step.label)}</div>
+          <div style="font-size:11px;color:#5A5854;margin-top:2px;">${esc(stateVal)}</div>
+        </div>
+      `;
+    }).join('');
+
+    const phasesHtml = PHASE_CARDS.map((p) => {
+      const cur = data.project.phases?.[p.key] || 'En preparación';
+      const opts = STATUS_OPTS.map(o => `<option value="${esc(o)}" ${cur === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
+      return `
+        <div class="sp-phase-box">
+          <div style="font-size:12px;font-weight:800;color:#1F3A2E;">${esc(p.title)}</div>
+          <div style="font-size:11px;color:#5A5854;margin:3px 0 8px;">${esc(p.desc)}</div>
+          <select class="sp-select" data-phase-key="${esc(p.key)}">${opts}</select>
+        </div>
+      `;
+    }).join('');
+
+    const tilesHtml = MODULES_18.map((m) => `
+      <button type="button" class="sp-18-tile" data-open-mod="${m.id}">
+        <div style="font-size:11px;font-weight:800;color:#B85D3B;">#${m.id}</div>
+        <div style="font-size:12.5px;font-weight:700;color:#2B2D2F;margin-top:3px;">${esc(m.title)}</div>
+        <div style="font-size:11px;color:#5A5854;margin-top:4px;line-height:1.35;">${esc(m.desc)}</div>
+      </button>
+    `).join('');
+
+    return `
+      <div class="sp-card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <div>
+            <strong style="font-size:13px;">Ruta visual del proceso (8 etapas)</strong>
+            <span style="font-size:11.5px;color:#5A5854;margin-left:8px;">Haz clic en una etapa para abrir su módulo o ajustar estado</span>
+          </div>
+          <span class="sp-badge">Avance general: ${pct}%</span>
+        </div>
+        <div class="sp-route-grid">${routeHtml}</div>
+        <div class="sp-progress-bar"><div class="sp-progress-fill" style="width:${pct}%;"></div></div>
+      </div>
+
+      <div class="sp-card">
+        <div class="sp-hero">
+          <div>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+              ${logoImgHtml(56)}
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <span class="sp-badge">${esc(data.project.initiative)} · ${esc(data.project.territory)}</span>
+                <span class="sp-demo-pill">Espacio editable y sincronizado</span>
+              </div>
+            </div>
+            <h3 style="margin:0;font-size:20px;color:#1F3A2E;">${esc(data.project.name)}</h3>
+            <p style="margin:6px 0;font-style:italic;color:#7C5312;font-size:13px;">${esc(data.project.quote)}</p>
+            <p style="margin:0;font-size:13px;line-height:1.55;color:#3D403E;">${esc(data.project.about)}</p>
+          </div>
+          <div class="sp-ficha-box">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.6px;color:#7C5312;margin-bottom:8px;">FICHA RÁPIDA DEL PROYECTO</div>
+            <div style="font-size:12px;line-height:1.55;">
+              <div><strong>Iniciativa:</strong> ${esc(data.project.initiative)}</div>
+              <div><strong>Territorio:</strong> ${esc(data.project.territory)}</div>
+              <div><strong>Población:</strong> ${esc(data.project.population)}</div>
+              <div><strong>Cupo y duración:</strong> ${esc(data.project.capacityDuration)}</div>
+              <div><strong>Frecuencia:</strong> ${esc(data.project.frequency)}</div>
+              <div><strong>Refrigerios:</strong> ${esc(data.project.refreshments)}</div>
+            </div>
+            <button type="button" class="sp-btn-primary" id="sp-hero-workshop-btn" style="margin-top:10px;width:100%;">PREPARAR MI PRÓXIMO TALLER</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sp-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <strong style="font-size:13.5px;">Estado de las fases del proyecto</strong>
+          <span style="font-size:11.5px;color:#5A5854;">Puedes actualizar el estado de cada etapa desde aquí</span>
+        </div>
+        <div class="sp-phases-grid">${phasesHtml}</div>
+      </div>
+
+      <div class="sp-kpis">
+        <div class="sp-kpi">
+          <div style="font-size:11.5px;color:#5A5854;">Inscritos (Meta ID 16)</div>
+          <div class="sp-kpi-num">${st.inscritos} / ${st.metaInscritos}</div>
+        </div>
+        <div class="sp-kpi">
+          <div style="font-size:11.5px;color:#5A5854;">Habilitados (Datos obligatorios)</div>
+          <div class="sp-kpi-num">${st.habilitados} / ${st.metaHabilitados}</div>
+        </div>
+        <div class="sp-kpi">
+          <div style="font-size:11.5px;color:#5A5854;">Encuentros realizados</div>
+          <div class="sp-kpi-num">${st.encuentros} / ${st.metaEncuentros}</div>
+        </div>
+        <div class="sp-kpi">
+          <div style="font-size:11.5px;color:#5A5854;">Producciones en portafolio</div>
+          <div class="sp-kpi-num">${st.producciones}</div>
+        </div>
+      </div>
+
+      <div class="sp-card">
+        <strong style="font-size:14px;">Tablero de los 18 módulos interactivos</strong>
+        <div class="sp-18-grid">${tilesHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderModal() {
+    const stripHtml = MODULES_18.map((m) => `
+      <button type="button" class="sp-mod-chip ${data.activeModule === m.id ? 'active' : ''}" data-open-mod="${m.id}">
+        #${m.id} ${esc(m.title)}
+      </button>
+    `).join('');
+
+    const activeMod = MODULES_18.find(m => m.id === data.activeModule) || MODULES_18[0];
+    const bodyHtml = data.activeModule === 1 && !data.editingId
+      ? renderHomeDashboard()
+      : renderModuleDetail(activeMod);
+
+    const syncLabel = data.lastSyncAt
+      ? `${data.syncStatus} · ${data.lastSyncAt}`
+      : data.syncStatus;
+
+    container.innerHTML = `
+      <button type="button" class="sp-fab" id="sp-fab-btn" aria-label="Abrir Semillas de Palabras">
+        ${logoImgHtml(28, 'border-width:1.5px;')}
+        <span>Semillas de Palabras</span>
+      </button>
+      <div id="sp-backdrop" class="sp-backdrop hidden">
+        <div class="sp-modal" role="dialog" aria-label="Semillas de Palabras">
+          <div class="sp-top">
+            <div class="sp-brand-row">
+              ${logoImgHtml(48)}
+              <div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  <span class="sp-brand-pill">${esc(data.project.initiative)} · ${esc(data.project.territory)}</span>
+                  <span class="sp-demo-pill">${esc(syncLabel)}</span>
+                </div>
+                <div style="font-size:16px;font-weight:800;margin-top:4px;color:#1F3A2E;">SEMILLAS DE PALABRAS</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+              <button type="button" class="sp-btn-primary" id="sp-prep-workshop">PREPARAR MI PRÓXIMO TALLER</button>
+              <select class="sp-select compact" id="sp-role-select">
+                <option value="Administradora" ${data.role === 'Administradora' ? 'selected' : ''}>Rol: Administradora</option>
+                <option value="Facilitadora" ${data.role === 'Facilitadora' ? 'selected' : ''}>Rol: Facilitadora</option>
+              </select>
+              <button type="button" class="sp-btn-ghost" id="sp-open-board">Tablero (18)</button>
+              <button type="button" class="sp-btn-ghost" id="sp-close-modal">✕ Cerrar</button>
+            </div>
+          </div>
+
+          <div class="sp-mod-strip">${stripHtml}</div>
+          ${bodyHtml}
+
+          <div class="sp-footer">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${logoImgHtml(32, 'border-width:1px;')}
+              <div>
+                <strong>SEMILLAS DE PALABRAS — Plataforma de Lectura y Escritura Creativa</strong> · ${esc(data.project.territory)}
+              </div>
+            </div>
+            <div class="sp-row-actions">
+              <button type="button" class="sp-btn-ghost" id="sp-export-json">Exportar JSON</button>
+              <button type="button" class="sp-btn-ghost" id="sp-import-json">Importar JSON</button>
+              <input type="file" id="sp-import-file" accept=".json,application/json" style="display:none;" />
+              <button type="button" class="sp-btn-forest" id="sp-print-view">Imprimir vista</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindModalEvents(activeMod);
+  }
+
+  function bindModalEvents(activeMod) {
+    const fab = shadow.getElementById('sp-fab-btn');
+    if (fab) fab.addEventListener('click', () => openModal(data.activeModule || 1));
+
+    const closeBtn = shadow.getElementById('sp-close-modal');
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+    const bd = shadow.getElementById('sp-backdrop');
+    if (bd) {
+      bd.addEventListener('click', (e) => {
+        if (e.target === bd) closeModal();
+      });
+    }
+
+    const boardBtn = shadow.getElementById('sp-open-board');
+    if (boardBtn) {
+      boardBtn.addEventListener('click', () => {
+        data.activeModule = 1;
+        data.editingId = null;
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    }
+
+    const prepFn = () => {
+      data.activeModule = 4;
+      data.editingId = null;
+      renderModal();
+      shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+    };
+    shadow.getElementById('sp-prep-workshop')?.addEventListener('click', prepFn);
+    shadow.getElementById('sp-hero-workshop-btn')?.addEventListener('click', prepFn);
+
+    shadow.getElementById('sp-role-select')?.addEventListener('change', async (e) => {
+      data.role = e.target.value;
+      await saveAll(true);
+    });
+
+    shadow.querySelectorAll('[data-open-mod]').forEach((el) => {
+      el.addEventListener('click', () => {
+        data.activeModule = Number(el.getAttribute('data-open-mod')) || 1;
+        data.editingId = null;
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    });
+
+    shadow.querySelectorAll('[data-phase-key]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const key = sel.getAttribute('data-phase-key');
+        data.project.phases[key] = sel.value;
+        await saveAll(true);
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    });
+
+    shadow.getElementById('sp-back-home')?.addEventListener('click', () => {
+      data.activeModule = 1;
+      data.editingId = null;
+      renderModal();
+      shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+    });
+
+    shadow.getElementById('sp-cancel-edit')?.addEventListener('click', () => {
+      data.editingId = null;
+      renderModal();
+      shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+    });
+
+    const form = shadow.getElementById('sp-record-form');
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const titleInput = shadow.getElementById('sp-rec-title');
+        const dateInput = shadow.getElementById('sp-rec-date');
+        const titleVal = (titleInput?.value || '').trim();
+        if (!titleVal) return;
+
+        const collected = {};
+        form.querySelectorAll('[data-fname]').forEach((inp) => {
+          collected[inp.getAttribute('data-fname')] = inp.value;
+        });
+
+        const nowIso = new Date().toISOString();
+        if (data.editingId) {
+          data.records = data.records.map((r) => r.id === data.editingId
+            ? { ...r, title: titleVal, date: dateInput?.value || r.date, fields: collected, updatedAt: nowIso }
+            : r
+          );
+          data.editingId = null;
+        } else {
+          data.records.unshift({
+            id: uid('SP-REC'),
+            moduleId: activeMod.id,
+            moduleTitle: activeMod.title,
+            title: titleVal,
+            date: dateInput?.value || nowIso.slice(0, 10),
+            fields: collected,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+        }
+
+        await saveAll(true);
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    }
+
+    shadow.querySelectorAll('[data-edit-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        data.editingId = btn.getAttribute('data-edit-id');
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    });
+
+    shadow.querySelectorAll('[data-print-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rec = data.records.find(r => r.id === btn.getAttribute('data-print-id'));
+        if (rec) printRecord(rec);
+      });
+    });
+
+    shadow.querySelectorAll('[data-del-id]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-del-id');
+        data.records = data.records.filter(r => r.id !== id);
+        if (data.editingId === id) data.editingId = null;
+        await saveAll(true);
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    });
+
+    shadow.querySelectorAll('[data-fmt]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        data.selectedFormat = btn.getAttribute('data-fmt');
+        await saveAll(true);
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      });
+    });
+
+    shadow.getElementById('sp-print-fmt-btn')?.addEventListener('click', () => {
+      printDocument(getFormatHtmlForPrint(data.selectedFormat), `Semillas de Palabras — ${data.selectedFormat}`);
+    });
+
+    shadow.getElementById('sp-print-view')?.addEventListener('click', () => {
+      printDocument(`
+        <p><strong>Proyecto:</strong> ${esc(data.project.name)}</p>
+        <p><strong>Territorio:</strong> ${esc(data.project.territory)}</p>
+        <p><strong>Avance:</strong> ${getCompletionPercent()}% · <strong>Registros:</strong> ${data.records.length}</p>
+        ${data.records.map(r => `<div style="margin-top:10px;border-top:1px solid #ddd;padding-top:6px;"><strong>${esc(r.title)}</strong> (${esc(r.moduleTitle || '')}) — ${esc(r.date || '')}</div>`).join('')}
+      `, activeMod.title);
+    });
+
+    shadow.getElementById('sp-export-json')?.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(saveLocalOnly(false), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `semillas-de-palabras-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    });
+
+    const fileInp = shadow.getElementById('sp-import-file');
+    shadow.getElementById('sp-import-json')?.addEventListener('click', () => fileInp?.click());
+    fileInp?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const norm = normalizeState(parsed);
+        data.project = { ...data.project, ...norm.project };
+        data.records = mergeRecords(data.records, norm.records);
+        await saveAll(true);
+        renderModal();
+        shadow.getElementById('sp-backdrop')?.classList.remove('hidden');
+      } catch (_) {}
+    });
+  }
+
+  (async () => {
+    await loadAll();
+    renderModal();
+    console.info('Semillas de Palabras', VERSION, 'cargado en espacio aislado.');
+  })();
+
+  window.SP = Object.freeze({
+    __version: VERSION,
+    open: openModal,
+    close: closeModal,
+    syncNow: () => saveAll(true)
   });
-  shadow.addEventListener('change',async e=>{if(e.target.id==='sp-replace-file'&&e.target.files[0]&&replaceTarget){const files=await dbAll();const old=files.find(x=>x.id===replaceTarget);const file=e.target.files[0];if(old&&file.size<=20*1024*1024){await dbPut({...old,name:file.name,type:file.type,blob:file,size:file.size,date:new Date().toISOString()});toast('Archivo reemplazado');loadDocs();}else toast('Archivo no válido o superior a 20 MB.','error');replaceTarget=null;e.target.value='';}if(e.target.id==='sp-prefill-participant'){const p=data.participants.find(x=>x.id===e.target.value);if(p){const form=$('#sp-doc-form');const map={nombre:p.name,menor:p.name,participante:p.name,acudiente:p.guardian,representante:p.guardian,telefono:p.phone,telefono1:p.phone,edad:p.age,institucion:p.school,grado:p.grade};Object.entries(map).forEach(([k,v])=>{const el=form.elements.namedItem(k);if(el&&v&&!el.value)el.value=v;});}}if(e.target.id==='sp-import'&&e.target.files[0]){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.data||!confirm('La importación reemplazará los registros locales de Semillas de Palabras. ¿Continuar?'))return;data={...fresh(),...x.data,settings:{...fresh().settings,...(x.data.settings||{})}};save();render();toast('Respaldo importado');}catch(_){toast('El archivo JSON no es válido.','error');}};r.readAsText(e.target.files[0]);}});
-  function downloadBlob(blob,name){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);}
-  $('#sp-launch').addEventListener('click',open);$('#sp-close').addEventListener('click',close);$('#sp-overlay').addEventListener('click',e=>{if(e.target.id==='sp-overlay')close();});
-  window.SP=Object.freeze({__version:VERSION,open,close,go,exportData:()=>JSON.parse(JSON.stringify(data)),formatCount:F.length});
-  console.info('Semillas de Palabras '+VERSION+' cargado en espacio aislado.');
 })();
-  <script>
+      /* ============================================================================
+   SINCRONIZACIÓN DE SESIONES ACTIVAS ENTRE DISPOSITIVOS (AÑADIDO LIMPIO)
+   ============================================================================ */
+(() => {
+  if (window.__syncSesionesActivasInstalado) return;
+  window.__syncSesionesActivasInstalado = true;
+
+  let aplicandoRemotoSesion = false;
+
+  function obtenerTimestampRemoto(obj) {
+    if (!obj || typeof obj !== 'object') return 0;
+    const candidatos = [
+      obj.sessionUpdatedAt,
+      obj.savedTimestamp,
+      obj.updatedAt,
+      obj.lastModified
+    ];
+    for (const val of candidatos) {
+      if (typeof val === 'number' && !Number.isNaN(val)) return val;
+      if (typeof val === 'string') {
+        const parsed = Date.parse(val);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+    }
+    return 0;
+  }
+
+  function refrescarVistaSesion() {
+    try {
+      if (typeof renderAll === 'function') {
+        renderAll();
+        return;
+      }
+      if (typeof renderView === 'function') {
+        renderView();
+        return;
+      }
+      if (typeof navigateTo === 'function' && typeof state !== 'undefined' && state.activeModule) {
+        navigateTo(state.activeModule, state.activeSession || null);
+      }
+    } catch (_) {}
+  }
+
+  function aplicarEstadoSesionRemoto(remoto) {
+    if (!remoto || typeof remoto !== 'object' || typeof state === 'undefined') return;
+    const tsRemoto = obtenerTimestampRemoto(remoto);
+    const tsLocal = Number(window.__ultimoTimestampSesionLocal || 0);
+    if (tsRemoto && tsRemoto < tsLocal) return;
+
+    const nuevoModulo = remoto.activeModule || (remoto.sessionState && remoto.sessionState.activeModule);
+    const nuevaSesion = Object.prototype.hasOwnProperty.call(remoto, 'activeSession')
+      ? remoto.activeSession
+      : (remoto.sessionState ? remoto.sessionState.activeSession : undefined);
+
+    let huboCambio = false;
+    if (nuevoModulo && state.activeModule !== nuevoModulo) {
+      state.activeModule = nuevoModulo;
+      huboCambio = true;
+    }
+    if (nuevaSesion !== undefined && state.activeSession !== nuevaSesion) {
+      state.activeSession = nuevaSesion;
+      huboCambio = true;
+    }
+
+    if (huboCambio) {
+      aplicandoRemotoSesion = true;
+      try {
+        window.__ultimoTimestampSesionLocal = tsRemoto || Date.now();
+        refrescarVistaSesion();
+      } finally {
+        setTimeout(() => { aplicandoRemotoSesion = false; }, 150);
+      }
+    }
+  }
+
+  // Envolver persistAllState para adjuntar activeModule y activeSession sin modificar su lógica interna
+  if (typeof window.persistAllState === 'function') {
+    const persistOriginal = window.persistAllState;
+    window.persistAllState = async function (...args) {
+      if (!aplicandoRemotoSesion && typeof state !== 'undefined') {
+        const ahora = Date.now();
+        window.__ultimoTimestampSesionLocal = ahora;
+        state.sessionUpdatedAt = ahora;
+      }
+      return await persistOriginal.apply(this, args);
+    };
+  }
+
+  // Interceptar envío a la nube para asegurar que vaya activeModule y activeSession
+  const syncFnOriginal = window.sincronizarBitacoraNube;
+  window.sincronizarBitacoraNube = function (payload) {
+    const enriquecido = Object.assign({}, payload || {});
+    if (typeof state !== 'undefined') {
+      if (!enriquecido.activeModule) enriquecido.activeModule = state.activeModule;
+      if (enriquecido.activeSession === undefined) enriquecido.activeSession = state.activeSession;
+      enriquecido.sessionUpdatedAt = enriquecido.sessionUpdatedAt || window.__ultimoTimestampSesionLocal || Date.now();
+    }
+    if (typeof syncFnOriginal === 'function') {
+      return syncFnOriginal.call(this, enriquecido);
+    }
+  };
+
+  // Escuchar cambios en Firebase Realtime Database si está disponible en la página
+  function conectarEscuchaRealtimeSesion() {
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (!dbRef || typeof dbRef.on !== 'function') return;
+
+      dbRef.on('value', (snap) => {
+        if (aplicandoRemotoSesion) return;
+        const val = snap.val();
+        if (!val) return;
+        aplicarEstadoSesionRemoto(val.data || val);
+      });
+    } catch (_) {}
+  }
+
+  // Sincronizar al cambiar de sesión mediante clics en pestañas o navegación
+  document.addEventListener('click', (ev) => {
+    const target = ev.target && ev.target.closest
+      ? ev.target.closest('[data-session-id], [onclick*="selectSession"], [onclick*="navigateTo"], #session-tabs-bar button')
+      : null;
+    if (!target || aplicandoRemotoSesion) return;
+
+    setTimeout(() => {
+      if (typeof state === 'undefined') return;
+      const ahora = Date.now();
+      window.__ultimoTimestampSesionLocal = ahora;
+      state.sessionUpdatedAt = ahora;
+      if (typeof window.sincronizarBitacoraNube === 'function') {
+        window.sincronizarBitacoraNube({
+          records: state.records || [],
+          files: state.files || [],
+          folders: state.folders || [],
+          collections: state.collections || [],
+          settings: state.settings || {},
+          compilerSelection: state.compilerSelection || [],
+          compilerMeta: state.compilerMeta || {},
+          activeModule: state.activeModule,
+          activeSession: state.activeSession,
+          sessionUpdatedAt: ahora,
+          savedTimestamp: ahora
+        });
+      }
+    }, 60);
+  }, true);
+
+  window.sincronizarSesionDispositivos = function () {
+    if (typeof state === 'undefined') return;
+    const ahora = Date.now();
+    window.__ultimoTimestampSesionLocal = ahora;
+    state.sessionUpdatedAt = ahora;
+    if (typeof window.sincronizarBitacoraNube === 'function') {
+      window.sincronizarBitacoraNube({
+        records: state.records || [],
+        files: state.files || [],
+        folders: state.folders || [],
+        collections: state.collections || [],
+        settings: state.settings || {},
+        compilerSelection: state.compilerSelection || [],
+        compilerMeta: state.compilerMeta || {},
+        activeModule: state.activeModule,
+        activeSession: state.activeSession,
+        sessionUpdatedAt: ahora,
+        savedTimestamp: ahora
+      });
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', conectarEscuchaRealtimeSesion, { once: true });
+  } else {
+    conectarEscuchaRealtimeSesion();
+  }
+})();
+  /* ============================================================================
+   SYNC EN TIEMPO REAL PARA "LECTURA POR SESIÓN" Y SESIONES ENTRE DISPOSITIVOS
+   ============================================================================ */
+(() => {
+  if (window.__lptSesionSyncInstalado) return;
+  window.__lptSesionSyncInstalado = true;
+
+  let aplicandoRemoto = false;
+  let ultimoEnvioTs = 0;
+
+  function leerEstadoSesionActual() {
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+    const panel = document.getElementById('lptSessionPanel');
+    const section = document.getElementById('lpt-sesion-lectura-module');
+
+    const campos = {};
+    if (section) {
+      section.querySelectorAll('input, textarea, select').forEach((el) => {
+        const key = el.id || el.name;
+        if (!key) return;
+        campos[key] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+    }
+
+    return {
+      badgeText: badge ? badge.textContent.trim() : '',
+      activeBookText: bookLabel ? bookLabel.textContent.trim() : '',
+      panelOpen: panel ? !panel.hasAttribute('hidden') : false,
+      campos
+    };
+  }
+
+  function aplicarEstadoSesionRemoto(sesionRemota, tsRemoto = 0) {
+    if (!sesionRemota || typeof sesionRemota !== 'object') return;
+    if (tsRemoto && tsRemoto <= ultimoEnvioTs) return;
+
+    aplicandoRemoto = true;
+    try {
+      const badge = document.getElementById('lptSessionCountBadge');
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      const panel = document.getElementById('lptSessionPanel');
+      const toggleBtn = document.getElementById('lptToggleSessionBtn');
+
+      if (badge && typeof sesionRemota.badgeText === 'string' && sesionRemota.badgeText) {
+        if (badge.textContent.trim() !== sesionRemota.badgeText) {
+          badge.textContent = sesionRemota.badgeText;
+        }
+      }
+
+      if (bookLabel && typeof sesionRemota.activeBookText === 'string' && sesionRemota.activeBookText) {
+        if (bookLabel.textContent.trim() !== sesionRemota.activeBookText) {
+          bookLabel.textContent = sesionRemota.activeBookText;
+        }
+      }
+
+      if (panel && typeof sesionRemota.panelOpen === 'boolean') {
+        if (sesionRemota.panelOpen) {
+          panel.removeAttribute('hidden');
+          if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+      }
+
+      if (sesionRemota.campos && typeof sesionRemota.campos === 'object') {
+        const section = document.getElementById('lpt-sesion-lectura-module');
+        if (section) {
+          Object.entries(sesionRemota.campos).forEach(([key, val]) => {
+            const el = section.querySelector(`[id="${CSS.escape(key)}"], [name="${CSS.escape(key)}"]`);
+            if (!el || document.activeElement === el) return;
+            if (el.type === 'checkbox') {
+              el.checked = Boolean(val);
+            } else if (el.value !== String(val ?? '')) {
+              el.value = String(val ?? '');
+            }
+          });
+        }
+      }
+
+      if (tsRemoto) ultimoEnvioTs = tsRemoto;
+    } finally {
+      setTimeout(() => { aplicandoRemoto = false; }, 140);
+    }
+  }
+
+  function emitirCambioSesionNube() {
+    if (aplicandoRemoto) return;
+    const ahora = Date.now();
+    ultimoEnvioTs = ahora;
+    const snapshotSesion = leerEstadoSesionActual();
+
+    try {
+      localStorage.setItem('lpt_sesion_sync_v1', JSON.stringify({
+        sesion: snapshotSesion,
+        updatedAt: ahora
+      }));
+    } catch (_) {}
+
+    try {
+      if (typeof window.sincronizarBitacoraNube === 'function' && typeof state !== 'undefined') {
+        window.sincronizarBitacoraNube({
+          records: state.records || [],
+          files: state.files || [],
+          folders: state.folders || [],
+          collections: state.collections || [],
+          settings: state.settings || {},
+          compilerSelection: state.compilerSelection || [],
+          compilerMeta: state.compilerMeta || {},
+          lptSesionSync: snapshotSesion,
+          sesionUpdatedAt: ahora,
+          savedTimestamp: ahora
+        });
+      }
+    } catch (_) {}
+  }
+
+  function iniciarObservadores() {
+    const target = document.getElementById('lpt-sesion-lectura-module') || document.body;
+
+    const observer = new MutationObserver(() => {
+      if (aplicandoRemoto) return;
+      emitirCambioSesionNube();
+    });
+
+    observer.observe(target, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+
+    target.addEventListener('input', () => {
+      if (!aplicandoRemoto) emitirCambioSesionNube();
+    }, true);
+
+    target.addEventListener('change', () => {
+      if (!aplicandoRemoto) emitirCambioSesionNube();
+    }, true);
+
+    target.addEventListener('click', () => {
+      if (!aplicandoRemoto) setTimeout(emitirCambioSesionNube, 50);
+    }, true);
+
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (dbRef && typeof dbRef.on === 'function') {
+        dbRef.on('value', (snap) => {
+          if (aplicandoRemoto) return;
+          const val = snap.val();
+          if (!val) return;
+          const payload = val.data || val;
+          const ts = Number(payload.sesionUpdatedAt || payload.savedTimestamp || val.updatedAt || 0);
+          if (payload.lptSesionSync) {
+            aplicarEstadoSesionRemoto(payload.lptSesionSync, ts);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarObservadores, { once: true });
+  } else {
+    iniciarObservadores();
+  }
+})();
+                /* ============================================================================
+   PERSISTENCIA Y REHIDRATACIÓN DE SESIÓN DE LECTURA AL REFRESCAR
+   ============================================================================ */
+(() => {
+  if (window.__lptPersistenciaSesionLectura) return;
+  window.__lptPersistenciaSesionLectura = true;
+
+  const STORAGE_KEY = 'lpt_sesiones_lectura_persistentes_v1';
+  let restaurando = false;
+  let ultimoTs = 0;
+
+  function recolectarDatosSesionLectura() {
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    const panel = document.getElementById('lptSessionPanel');
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+
+    const campos = {};
+    if (section) {
+      section.querySelectorAll('input, textarea, select').forEach((el) => {
+        const key = el.id || el.name;
+        if (!key) return;
+        campos[key] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+    }
+
+    const sesionesRenderizadas = [];
+    if (section) {
+      section.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session').forEach((item) => {
+        sesionesRenderizadas.push(item.outerHTML);
+      });
+    }
+
+    return {
+      campos,
+      badgeText: badge ? badge.textContent.trim() : '',
+      activeBookText: bookLabel ? bookLabel.textContent.trim() : '',
+      panelOpen: panel ? !panel.hasAttribute('hidden') : false,
+      sesionesRenderizadas,
+      updatedAt: Date.now()
+    };
+  }
+
+  function guardarPersistenciaLectura(enviarNube = true) {
+    if (restaurando) return;
+    const payload = recolectarDatosSesionLectura();
+    ultimoTs = payload.updatedAt;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+
+    if (enviarNube) {
+      try {
+        if (typeof window.sincronizarBitacoraNube === 'function' && typeof state !== 'undefined') {
+          window.sincronizarBitacoraNube({
+            records: state.records || [],
+            files: state.files || [],
+            folders: state.folders || [],
+            collections: state.collections || [],
+            settings: state.settings || {},
+            compilerSelection: state.compilerSelection || [],
+            compilerMeta: state.compilerMeta || {},
+            lptSesionLecturaPersistente: payload,
+            sesionLecturaUpdatedAt: payload.updatedAt,
+            savedTimestamp: payload.updatedAt
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  function aplicarPersistenciaLectura(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return;
+    const ts = Number(snapshot.updatedAt || 0);
+    if (ts && ts < ultimoTs && ultimoTs - ts < 500) return;
+
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    if (!section) return;
+
+    restaurando = true;
+    try {
+      const panel = document.getElementById('lptSessionPanel');
+      const toggleBtn = document.getElementById('lptToggleSessionBtn');
+      const badge = document.getElementById('lptSessionCountBadge');
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+
+      if (snapshot.campos && typeof snapshot.campos === 'object') {
+        Object.entries(snapshot.campos).forEach(([key, val]) => {
+          const el = section.querySelector(`[id="${CSS.escape(key)}"], [name="${CSS.escape(key)}"]`);
+          if (!el || document.activeElement === el) return;
+          if (el.type === 'checkbox') {
+            el.checked = Boolean(val);
+          } else {
+            const nextVal = String(val ?? '');
+            if (el.value !== nextVal) {
+              el.value = nextVal;
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
+        });
+      }
+
+      if (badge && snapshot.badgeText && badge.textContent.trim() !== snapshot.badgeText) {
+        badge.textContent = snapshot.badgeText;
+      }
+
+      if (bookLabel && snapshot.activeBookText && bookLabel.textContent.trim() !== snapshot.activeBookText) {
+        bookLabel.textContent = snapshot.activeBookText;
+      }
+
+      if (panel && typeof snapshot.panelOpen === 'boolean') {
+        if (snapshot.panelOpen) {
+          panel.removeAttribute('hidden');
+          if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+      }
+
+      if (Array.isArray(snapshot.sesionesRenderizadas) && snapshot.sesionesRenderizadas.length > 0) {
+        const cont = section.querySelector('[data-sessions-list], #lptSessionsList, .lpt-sessions-list');
+        if (cont && cont.children.length === 0) {
+          cont.innerHTML = snapshot.sesionesRenderizadas.join('');
+        }
+      }
+
+      if (ts) ultimoTs = Math.max(ultimoTs, ts);
+    } finally {
+      setTimeout(() => { restaurando = false; }, 160);
+    }
+  }
+
+  function leerLocalGuardado() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function iniciarPersistenciaLectura() {
+    const localSnap = leerLocalGuardado();
+    if (localSnap) {
+      aplicarPersistenciaLectura(localSnap);
+      setTimeout(() => aplicarPersistenciaLectura(leerLocalGuardado()), 400);
+      setTimeout(() => aplicarPersistenciaLectura(leerLocalGuardado()), 1200);
+    }
+
+    const section = document.getElementById('lpt-sesion-lectura-module') || document.body;
+
+    const obs = new MutationObserver(() => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    });
+    obs.observe(section, { childList: true, subtree: true, characterData: true });
+
+    section.addEventListener('input', () => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    }, true);
+
+    section.addEventListener('change', () => {
+      if (!restaurando) guardarPersistenciaLectura(true);
+    }, true);
+
+    section.addEventListener('click', () => {
+      if (!restaurando) setTimeout(() => guardarPersistenciaLectura(true), 80);
+    }, true);
+
+    try {
+      const dbRef = (window.firebase && typeof window.firebase.database === 'function')
+        ? window.firebase.database().ref('bitacoras/marli_bitacora_principal')
+        : ((window.db && typeof window.db.ref === 'function')
+            ? window.db.ref('bitacoras/marli_bitacora_principal')
+            : null);
+
+      if (dbRef && typeof dbRef.on === 'function') {
+        dbRef.on('value', (snap) => {
+          if (restaurando) return;
+          const val = snap.val();
+          if (!val) return;
+          const payload = val.data || val;
+          if (payload.lptSesionLecturaPersistente) {
+            aplicarPersistenciaLectura(payload.lptSesionLecturaPersistente);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', iniciarPersistenciaLectura, { once: true });
+  } else {
+    iniciarPersistenciaLectura();
+  }
+})();
+              /* ============================================================================
+   PUENTE REALTIME DATABASE PARA SESIONES Y REGISTROS ENTRE DISPOSITIVOS
+   ============================================================================ */
+(() => {
+  if (window.__rtdbPuenteSesionesDispositivos) return;
+  window.__rtdbPuenteSesionesDispositivos = true;
+
+  const RUTA_RTDB = 'bitacoras/marli_bitacora_principal';
+  let aplicandoNube = false;
+  let ultimoTsSync = 0;
+
+  function obtenerDbRef() {
+    try {
+      if (window.firebase && typeof window.firebase.database === 'function') {
+        return window.firebase.database().ref(RUTA_RTDB);
+      }
+      if (window.db && typeof window.db.ref === 'function') {
+        return window.db.ref(RUTA_RTDB);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function fusionarRegistros(locales = [], remotos = []) {
+    const mapa = new Map();
+    [...locales, ...remotos].forEach((r) => {
+      if (!r || !r.id) return;
+      const anterior = mapa.get(r.id);
+      if (!anterior) {
+        mapa.set(r.id, r);
+      } else {
+        const t1 = Date.parse(r.updatedAt || r.createdAt || r.date || 0) || 0;
+        const t2 = Date.parse(anterior.updatedAt || anterior.createdAt || anterior.date || 0) || 0;
+        if (t1 >= t2) mapa.set(r.id, r);
+      }
+    });
+    return Array.from(mapa.values());
+  }
+
+  async function subirSnapshotNube(extraPayload = {}) {
+    if (aplicandoNube) return;
+    const ref = obtenerDbRef();
+    if (!ref || typeof ref.set !== 'function') return;
+
+    const ahora = Date.now();
+    ultimoTsSync = ahora;
+
+    const snapSesion = (() => {
+      try {
+        const raw = localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    })();
+
+    const payload = {
+      records: typeof state !== 'undefined' ? (state.records || []) : [],
+      files: typeof state !== 'undefined' ? (state.files || []) : [],
+      folders: typeof state !== 'undefined' ? (state.folders || []) : [],
+      collections: typeof state !== 'undefined' ? (state.collections || []) : [],
+      settings: typeof state !== 'undefined' ? (state.settings || {}) : {},
+      compilerSelection: typeof state !== 'undefined' ? (state.compilerSelection || []) : [],
+      compilerMeta: typeof state !== 'undefined' ? (state.compilerMeta || {}) : {},
+      lptSesionLecturaPersistente: extraPayload.lptSesionLecturaPersistente || snapSesion,
+      savedTimestamp: ahora,
+      updatedAt: ahora,
+      ...extraPayload
+    };
+
+    try {
+      await ref.set({ data: payload, updatedAt: ahora });
+    } catch (_) {}
+  }
+
+  function aplicarSnapshotNube(val) {
+    if (!val || typeof val !== 'object') return;
+    const payload = val.data || val;
+    const ts = Number(payload.savedTimestamp || payload.sesionLecturaUpdatedAt || val.updatedAt || 0);
+    if (ts && ts <= ultimoTsSync && ultimoTsSync - ts < 300) return;
+
+    aplicandoNube = true;
+    try {
+      if (typeof state !== 'undefined' && Array.isArray(payload.records) && payload.records.length > 0) {
+        const combinados = fusionarRegistros(state.records || [], payload.records);
+        if (combinados.length !== (state.records || []).length || JSON.stringify(combinados) !== JSON.stringify(state.records)) {
+          state.records = combinados;
+          try {
+            localStorage.setItem('mi_bitacora_backup_mirror', JSON.stringify({
+              records: state.records,
+              files: state.files || [],
+              folders: state.folders || [],
+              collections: state.collections || [],
+              settings: state.settings || {},
+              compilerSelection: state.compilerSelection || [],
+              compilerMeta: state.compilerMeta || {},
+              savedTimestamp: ts || Date.now()
+            }));
+          } catch (_) {}
+          if (typeof renderAll === 'function') {
+            renderAll();
+          } else if (typeof renderView === 'function') {
+            renderView();
+          }
+        }
+      }
+
+      if (payload.lptSesionLecturaPersistente) {
+        try {
+          localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', JSON.stringify(payload.lptSesionLecturaPersistente));
+        } catch (_) {}
+        if (typeof window.__lptAplicarSesionDirecta === 'function') {
+          window.__lptAplicarSesionDirecta(payload.lptSesionLecturaPersistente);
+        }
+      }
+
+      if (ts) ultimoTsSync = Math.max(ultimoTsSync, ts);
+    } finally {
+      setTimeout(() => { aplicandoNube = false; }, 160);
+    }
+  }
+
+  const prevSync = window.sincronizarBitacoraNube;
+  window.sincronizarBitacoraNube = function (payload) {
+    if (typeof prevSync === 'function') {
+      try { prevSync.call(this, payload); } catch (_) {}
+    }
+    if (!aplicandoNube) {
+      subirSnapshotNube(payload || {});
+    }
+  };
+
+  function iniciarPuenteRtdb() {
+    const ref = obtenerDbRef();
+    if (!ref || typeof ref.on !== 'function') return;
+
+    ref.once('value').then((snap) => aplicarSnapshotNube(snap.val())).catch(() => {});
+    ref.on('value', (snap) => {
+      if (!aplicandoNube) aplicarSnapshotNube(snap.val());
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(iniciarPuenteRtdb, 250), { once: true });
+  } else {
+    setTimeout(iniciarPuenteRtdb, 250);
+  }
+})();
+ /* ============================================================================
+   SOLUCIÓN DEFINITIVA DE SINCRONIZACIÓN ENTRE DISPOSITIVOS Y PERSISTENCIA
+   ============================================================================ */
+(() => {
+  if (window.__lptSyncDefinitivoInstalado) return;
+  window.__lptSyncDefinitivoInstalado = true;
+
+  const RUTA_NUBE = 'bitacoras/marli_bitacora_principal';
+  const CLAVE_SESION_LECTURA = 'lpt_sesiones_lectura_persistentes_v1';
+  const CLAVE_ESPEJO_LOCAL = 'mi_bitacora_backup_mirror';
+
+  let aplicandoRemoto = false;
+  let ultimoTimestamp = 0;
+  let debounceTimer = null;
+
+  // 1. Evitar que un FetchError sin .catch() corte flujos o genere promesas huérfanas
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event && event.reason;
+    if (reason && (reason.name === 'FetchError' || String(reason.message || '').includes('Fetch'))) {
+      event.preventDefault();
+    }
+  });
+
+  function obtenerRefNube() {
+    try {
+      if (window.firebase && typeof window.firebase.database === 'function') {
+        return window.firebase.database().ref(RUTA_NUBE);
+      }
+      if (window.db && typeof window.db.ref === 'function') {
+        return window.db.ref(RUTA_NUBE);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function extraerTimestamp(obj) {
+    if (!obj || typeof obj !== 'object') return 0;
+    const candidatos = [
+      obj.savedTimestamp,
+      obj.sesionLecturaUpdatedAt,
+      obj.sessionUpdatedAt,
+      obj.updatedAt
+    ];
+    for (const val of candidatos) {
+      if (typeof val === 'number' && !Number.isNaN(val) && val > 0) return val;
+      if (typeof val === 'string' && val.trim()) {
+        const parsed = Date.parse(val);
+        if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+      }
+    }
+    return 0;
+  }
+
+  function capturarSesionLecturaDOM() {
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    const panel = document.getElementById('lptSessionPanel');
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+
+    const campos = {};
+    if (section) {
+      section.querySelectorAll('input, textarea, select').forEach((el) => {
+        const clave = el.id || el.name;
+        if (!clave) return;
+        campos[clave] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+    }
+
+    const items = [];
+    if (section) {
+      section.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session').forEach((el) => {
+        items.push(el.outerHTML);
+      });
+    }
+
+    return {
+      campos,
+      badgeText: badge ? badge.textContent.trim() : '',
+      activeBookText: bookLabel ? bookLabel.textContent.trim() : '',
+      panelOpen: panel ? !panel.hasAttribute('hidden') : false,
+      items,
+      updatedAt: Date.now()
+    };
+  }
+
+  function aplicarSesionLecturaDOM(snapSesion) {
+    if (!snapSesion || typeof snapSesion !== 'object') return;
+    const section = document.getElementById('lpt-sesion-lectura-module');
+    if (!section) return;
+
+    const panel = document.getElementById('lptSessionPanel');
+    const toggleBtn = document.getElementById('lptToggleSessionBtn');
+    const badge = document.getElementById('lptSessionCountBadge');
+    const bookLabel = document.getElementById('lptActiveBookLabel');
+
+    if (snapSesion.campos && typeof snapSesion.campos === 'object') {
+      Object.entries(snapSesion.campos).forEach(([clave, valor]) => {
+        const el = section.querySelector(`[id="${CSS.escape(clave)}"], [name="${CSS.escape(clave)}"]`);
+        if (!el || document.activeElement === el) return;
+        if (el.type === 'checkbox') {
+          el.checked = Boolean(valor);
+        } else {
+          const texto = String(valor ?? '');
+          if (el.value !== texto) {
+            el.value = texto;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
+      });
+    }
+
+    if (badge && typeof snapSesion.badgeText === 'string' && snapSesion.badgeText) {
+      if (badge.textContent.trim() !== snapSesion.badgeText) {
+        badge.textContent = snapSesion.badgeText;
+      }
+    }
+
+    if (bookLabel && typeof snapSesion.activeBookText === 'string' && snapSesion.activeBookText) {
+      if (bookLabel.textContent.trim() !== snapSesion.activeBookText) {
+        bookLabel.textContent = snapSesion.activeBookText;
+      }
+    }
+
+    if (panel && typeof snapSesion.panelOpen === 'boolean') {
+      if (snapSesion.panelOpen) {
+        panel.removeAttribute('hidden');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    if (Array.isArray(snapSesion.items) && snapSesion.items.length > 0) {
+      const contenedor = section.querySelector('[data-sessions-list], #lptSessionsList, .lpt-sessions-list');
+      if (contenedor && contenedor.children.length === 0) {
+        contenedor.innerHTML = snapSesion.items.join('');
+      }
+    }
+  }
+
+  function fusionarColeccionPorId(locales = [], remotos = []) {
+    const mapa = new Map();
+    [...(Array.isArray(locales) ? locales : []), ...(Array.isArray(remotos) ? remotos : [])].forEach((item) => {
+      if (!item || !item.id) return;
+      const previo = mapa.get(item.id);
+      if (!previo) {
+        mapa.set(item.id, item);
+        return;
+      }
+      const tNuevo = Date.parse(item.updatedAt || item.date || item.createdAt || 0) || 0;
+      const tPrevio = Date.parse(previo.updatedAt || previo.date || previo.createdAt || 0) || 0;
+      if (tNuevo >= tPrevio) {
+        mapa.set(item.id, item);
+      }
+    });
+    return Array.from(mapa.values());
+  }
+
+  function construirPaqueteCompleto(base = {}) {
+    const ahora = Date.now();
+    let sesionGuardada = null;
+    try {
+      const raw = localStorage.getItem(CLAVE_SESION_LECTURA);
+      sesionGuardada = raw ? JSON.parse(raw) : null;
+    } catch (_) {}
+
+    const sesionActual = capturarSesionLecturaDOM();
+    const sesionFinal = (sesionActual && (Object.keys(sesionActual.campos || {}).length > 0 || sesionActual.activeBookText || (sesionActual.items || []).length > 0))
+      ? sesionActual
+      : (sesionGuardada || sesionActual);
+
+    try {
+      localStorage.setItem(CLAVE_SESION_LECTURA, JSON.stringify(sesionFinal));
+    } catch (_) {}
+
+    const st = typeof state !== 'undefined' ? state : {};
+    return {
+      records: Array.isArray(base.records) ? base.records : (st.records || []),
+      files: Array.isArray(base.files) ? base.files : (st.files || []),
+      folders: Array.isArray(base.folders) ? base.folders : (st.folders || []),
+      collections: Array.isArray(base.collections) ? base.collections : (st.collections || []),
+      settings: base.settings || st.settings || {},
+      compilerSelection: Array.isArray(base.compilerSelection) ? base.compilerSelection : (st.compilerSelection || []),
+      compilerMeta: base.compilerMeta || st.compilerMeta || {},
+      activeModule: base.activeModule || st.activeModule || 'inicio',
+      activeSession: base.activeSession !== undefined ? base.activeSession : (st.activeSession ?? null),
+      lptSesionLecturaPersistente: base.lptSesionLecturaPersistente || sesionFinal,
+      savedTimestamp: ahora,
+      updatedAt: ahora
+    };
+  }
+
+  async function empujarANube(paqueteParcial = {}) {
+    if (aplicandoRemoto) return;
+    const paquete = construirPaqueteCompleto(paqueteParcial);
+    ultimoTimestamp = Math.max(ultimoTimestamp, paquete.savedTimestamp);
+
+    try {
+      localStorage.setItem(CLAVE_ESPEJO_LOCAL, JSON.stringify(paquete));
+    } catch (_) {}
+
+    const ref = obtenerRefNube();
+    if (!ref || typeof ref.set !== 'function') return;
+
+    try {
+      await ref.set({
+        data: paquete,
+        updatedAt: paquete.savedTimestamp
+      });
+    } catch (_) {}
+  }
+
+  function programarSubida(paqueteParcial = {}, esperaMs = 250) {
+    if (aplicandoRemoto) return;
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      empujarANube(paqueteParcial);
+    }, esperaMs);
+  }
+
+  function aplicarEstadoDesdeNube(valorBruto) {
+    if (!valorBruto || typeof valorBruto !== 'object') return;
+    const datos = valorBruto.data || valorBruto;
+    const tsRemoto = extraerTimestamp(datos) || extraerTimestamp(valorBruto);
+
+    if (tsRemoto && tsRemoto <= ultimoTimestamp && (ultimoTimestamp - tsRemoto) < 400) {
+      return;
+    }
+
+    aplicandoRemoto = true;
+    try {
+      let huboCambioEnRegistros = false;
+      let huboCambioEnVista = false;
+
+      if (typeof state !== 'undefined') {
+        if (Array.isArray(datos.records)) {
+          const fusionados = fusionarColeccionPorId(state.records || [], datos.records);
+          if (JSON.stringify(fusionados) !== JSON.stringify(state.records || [])) {
+            state.records = fusionados;
+            huboCambioEnRegistros = true;
+          }
+        }
+
+        if (datos.activeModule && state.activeModule !== datos.activeModule && !state.editingRecordId && !state.formDirty) {
+          state.activeModule = datos.activeModule;
+          huboCambioEnVista = true;
+        }
+
+        if (datos.activeSession !== undefined && state.activeSession !== datos.activeSession && !state.editingRecordId && !state.formDirty) {
+          state.activeSession = datos.activeSession;
+          huboCambioEnVista = true;
+        }
+      }
+
+      if (datos.lptSesionLecturaPersistente) {
+        try {
+          localStorage.setItem(CLAVE_SESION_LECTURA, JSON.stringify(datos.lptSesionLecturaPersistente));
+        } catch (_) {}
+        aplicarSesionLecturaDOM(datos.lptSesionLecturaPersistente);
+      }
+
+      if (typeof state !== 'undefined') {
+        try {
+          localStorage.setItem(CLAVE_ESPEJO_LOCAL, JSON.stringify({
+            records: state.records || [],
+            files: state.files || [],
+            folders: state.folders || [],
+            collections: state.collections || [],
+            settings: state.settings || {},
+            compilerSelection: state.compilerSelection || [],
+            compilerMeta: state.compilerMeta || {},
+            savedTimestamp: tsRemoto || Date.now()
+          }));
+        } catch (_) {}
+      }
+
+      if (huboCambioEnRegistros || huboCambioEnVista) {
+        if (typeof renderAll === 'function') {
+          renderAll();
+        } else if (typeof renderView === 'function') {
+          renderView();
+        }
+        if (datos.lptSesionLecturaPersistente) {
+          setTimeout(() => aplicarSesionLecturaDOM(datos.lptSesionLecturaPersistente), 120);
+        }
+      }
+
+      if (tsRemoto) {
+        ultimoTimestamp = Math.max(ultimoTimestamp, tsRemoto);
+      }
+    } finally {
+      setTimeout(() => {
+        aplicandoRemoto = false;
+      }, 180);
+    }
+  }
+
+  // Envolver persistAllState existente sin alterar su funcionamiento base
+  if (typeof window.persistAllState === 'function') {
+    const persistOriginal = window.persistAllState;
+    window.persistAllState = async function (...args) {
+      const resultado = await persistOriginal.apply(this, args);
+      if (!aplicandoRemoto) {
+        programarSubida({}, 150);
+      }
+      return resultado;
+    };
+  }
+
+  // Unificar window.sincronizarBitacoraNube
+  const syncAnterior = window.sincronizarBitacoraNube;
+  window.sincronizarBitacoraNube = function (payload) {
+    if (typeof syncAnterior === 'function') {
+      try { syncAnterior.call(this, payload); } catch (_) {}
+    }
+    if (!aplicandoRemoto) {
+      programarSubida(payload || {}, 150);
+    }
+  };
+
+  function rehidratarLocalAlIniciar() {
+    try {
+      const rawSesion = localStorage.getItem(CLAVE_SESION_LECTURA);
+      if (rawSesion) {
+        const parsedSesion = JSON.parse(rawSesion);
+        aplicarSesionLecturaDOM(parsedSesion);
+        setTimeout(() => aplicarSesionLecturaDOM(parsedSesion), 450);
+        setTimeout(() => aplicarSesionLecturaDOM(parsedSesion), 1200);
+      }
+    } catch (_) {}
+  }
+
+  function enlazarEventosYEscucha() {
+    rehidratarLocalAlIniciar();
+
+    const seccionLectura = document.getElementById('lpt-sesion-lectura-module');
+    if (seccionLectura) {
+      const obs = new MutationObserver(() => {
+        if (!aplicandoRemoto) {
+          const snap = capturarSesionLecturaDOM();
+          try { localStorage.setItem(CLAVE_SESION_LECTURA, JSON.stringify(snap)); } catch (_) {}
+          programarSubida({ lptSesionLecturaPersistente: snap }, 300);
+        }
+      });
+      obs.observe(seccionLectura, { childList: true, subtree: true, characterData: true });
+
+      ['input', 'change', 'click'].forEach((evt) => {
+        seccionLectura.addEventListener(evt, () => {
+          if (!aplicandoRemoto) {
+            const snap = capturarSesionLecturaDOM();
+            try { localStorage.setItem(CLAVE_SESION_LECTURA, JSON.stringify(snap)); } catch (_) {}
+            programarSubida({ lptSesionLecturaPersistente: snap }, 250);
+          }
+        }, true);
+      });
+    }
+
+    const ref = obtenerRefNube();
+    if (ref && typeof ref.on === 'function') {
+      ref.once('value')
+        .then((snap) => aplicarEstadoDesdeNube(snap.val()))
+        .catch(() => {});
+
+      ref.on('value', (snap) => {
+        if (!aplicandoRemoto) {
+          aplicarEstadoDesdeNube(snap.val());
+        }
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(enlazarEventosYEscucha, 200), { once: true });
+  } else {
+    setTimeout(enlazarEventosYEscucha, 200);
+  }
+})();
+// Parche seguro para sincronización de lecturas por sesión
+(function () {
+  if (typeof aplicarSesionLecturaDOM !== 'function') return;
+
+  const aplicarOriginal = aplicarSesionLecturaDOM;
+  window.aplicarSesionLecturaDOM = function (snapSesion) {
+    try {
+      if (!snapSesion || typeof snapSesion !== 'object') return;
+      aplicarOriginal(snapSesion);
+
+      // Reaplicar tras un breve tick por si el DOM del módulo terminó de montarse
+      setTimeout(() => {
+        try {
+          if (!document.getElementById('lpt-sesion-lectura-module')) return;
+          const badge = document.getElementById('lptSessionCountBadge');
+          const bookLabel = document.getElementById('lptActiveBookLabel');
+          if (badge && typeof snapSesion.badgeText === 'string' && snapSesion.badgeText) {
+            badge.textContent = snapSesion.badgeText;
+          }
+          if (bookLabel && typeof snapSesion.activeBookText === 'string' && snapSesion.activeBookText) {
+            bookLabel.textContent = snapSesion.activeBookText;
+          }
+        } catch (_) {}
+      }, 220);
+    } catch (_) {}
+  };
+})();
+  // Rehidratación segura de sesiones e ítems en Lectura por Sesión
+(function () {
+  if (typeof window.aplicarSesionLecturaDOM !== 'function') return;
+
+  const aplicarConRehidratacion = window.aplicarSesionLecturaDOM;
+  window.aplicarSesionLecturaDOM = function (snapSesion) {
+    try {
+      if (!snapSesion || typeof snapSesion !== 'object') return;
+      aplicarConRehidratacion(snapSesion);
+
+      setTimeout(() => {
+        try {
+          const seccion = document.getElementById('lpt-sesion-lectura-module');
+          if (!seccion) return;
+
+          const badge = document.getElementById('lptSessionCountBadge');
+          const items = Array.isArray(snapSesion.items) ? snapSesion.items : [];
+          if (badge && items.length > 0 && (!badge.textContent || badge.textContent.trim() === '0')) {
+            badge.textContent = `${items.length} ${items.length === 1 ? 'sesión' : 'sesiones'}`;
+          }
+
+          if (snapSesion.campos && typeof snapSesion.campos === 'object') {
+            Object.entries(snapSesion.campos).forEach(([clave, valor]) => {
+              if (!clave || typeof CSS === 'undefined' || typeof CSS.escape !== 'function') return;
+              const el = seccion.querySelector(`[id="${CSS.escape(clave)}"], [name="${CSS.escape(clave)}"]`);
+              if (!el || document.activeElement === el) return;
+              if (el.type === 'checkbox') {
+                el.checked = Boolean(valor);
+              } else if (typeof valor === 'string' && el.value !== valor) {
+                el.value = valor;
+              }
+            });
+          }
+        } catch (_) {}
+      }, 450);
+    } catch (_) {}
+  };
+})();
+  /* ============================================================================
+   PARCHE DEFINITIVO — REHIDRATACIÓN COMPLETA DE SESIONES EN "LECTURA POR SESIÓN"
+   ============================================================================ */
+(() => {
+  if (window.__lptParcheDefinitivoSesiones) return;
+  window.__lptParcheDefinitivoSesiones = true;
+
+  function extraerHtmlSesiones(snap) {
+    if (!snap || typeof snap !== 'object') return [];
+    if (Array.isArray(snap.sesionesRenderizadas) && snap.sesionesRenderizadas.length > 0) {
+      return snap.sesionesRenderizadas.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    }
+    if (Array.isArray(snap.items) && snap.items.length > 0) {
+      return snap.items.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    }
+    return [];
+  }
+
+  function buscarContenedorSesiones(seccion) {
+    if (!seccion) return null;
+    const existentes = seccion.querySelector('[data-session-item], .lpt-session-item, .lpt-saved-session');
+    if (existentes && existentes.parentElement) {
+      return existentes.parentElement;
+    }
+    const candidatos = seccion.querySelectorAll('#lptSessionPanel ul, #lptSessionPanel div, .lpt-sessions-list, .sessions-list, ul');
+    for (let i = 0; i < candidatos.length; i += 1) {
+      const el = candidatos[i];
+      if (el && el.id !== 'lptSessionPanel' && el.children.length === 0) {
+        return el;
+      }
+    }
+    return document.getElementById('lptSessionPanel') || seccion;
+  }
+
+  function rehidratarSesionesEnDOM(snap) {
+    try {
+      if (!snap || typeof snap !== 'object') return;
+      const seccion = document.getElementById('lpt-sesion-lectura-module');
+      if (!seccion) return;
+
+      const htmlSesiones = extraerHtmlSesiones(snap);
+      if (htmlSesiones.length > 0) {
+        const actuales = seccion.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session');
+        const contenedor = buscarContenedorSesiones(seccion);
+        if (contenedor && actuales.length < htmlSesiones.length) {
+          const temp = document.createElement('div');
+          temp.innerHTML = htmlSesiones.join('');
+          const nuevosNodos = Array.from(temp.children);
+          if (nuevosNodos.length > 0) {
+            actuales.forEach((nodo) => nodo.remove());
+            nuevosNodos.forEach((nodo) => contenedor.appendChild(nodo));
+          }
+        }
+      }
+
+      const badge = document.getElementById('lptSessionCountBadge');
+      if (badge) {
+        if (typeof snap.badgeText === 'string' && snap.badgeText.trim() !== '') {
+          badge.textContent = snap.badgeText.trim();
+        } else if (htmlSesiones.length > 0) {
+          badge.textContent = `${htmlSesiones.length} ${htmlSesiones.length === 1 ? 'sesión' : 'sesiones'}`;
+        }
+      }
+
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      if (bookLabel && typeof snap.activeBookText === 'string' && snap.activeBookText.trim() !== '') {
+        bookLabel.textContent = snap.activeBookText.trim();
+      }
+
+      if (snap.campos && typeof snap.campos === 'object') {
+        Object.entries(snap.campos).forEach(([clave, valor]) => {
+          if (!clave) return;
+          const selector = `[id="${String(clave).replace(/"/g, '\\"')}"]`;
+          const el = seccion.querySelector(selector);
+          if (!el || document.activeElement === el) return;
+          if (el.type === 'checkbox') {
+            el.checked = Boolean(valor);
+          } else if (typeof valor === 'string' && el.value !== valor) {
+            el.value = valor;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  function envolverFuncionGlobal(nombreFn) {
+    const fnOriginal = window[nombreFn];
+    if (typeof fnOriginal !== 'function' || fnOriginal.__envueltaParcheDefinitivo) return;
+    const fnEnvuelta = function (...args) {
+      const res = fnOriginal.apply(this, args);
+      const candidatoSnap = args && args[0] && typeof args[0] === 'object'
+        ? (args[0].lptSesionLecturaPersistente || args[0])
+        : null;
+      if (candidatoSnap && typeof candidatoSnap === 'object') {
+        rehidratarSesionesEnDOM(candidatoSnap);
+        setTimeout(() => rehidratarSesionesEnDOM(candidatoSnap), 350);
+      }
+      return res;
+    };
+    fnEnvuelta.__envueltaParcheDefinitivo = true;
+    window[nombreFn] = fnEnvuelta;
+  }
+
+  ['aplicarSesionLecturaDOM', 'aplicarEstadoSesionRemoto', 'aplicarPersistenciaLectura'].forEach(envolverFuncionGlobal);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      try {
+        const raw = localStorage.getItem('lpt_sesiones_lectura_persistentes_v1') || localStorage.getItem('lpt_sesion_lectura_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          rehidratarSesionesEnDOM(parsed);
+        }
+      } catch (_) {}
+    }, 500);
+  });
+})();
+/* ============================================================================
+   PARCHE INTEGRAL — HORA ACTUAL EN NUEVAS SESIONES + SINCRONIZACIÓN EN NUBE
+   ============================================================================ */
+(() => {
+  if (window.__lptParcheHoraYSyncSesiones) return;
+  window.__lptParcheHoraYSyncSesiones = true;
+
+  function formatearFechaHoraActual() {
+    try {
+      const ahora = new Date();
+      const dia = String(ahora.getDate()).padStart(2, '0');
+      const mes = String(ahora.getMonth() + 1).padStart(2, '0');
+      const anio = ahora.getFullYear();
+      let horas = ahora.getHours();
+      const minutos = String(ahora.getMinutes()).padStart(2, '0');
+      const ampm = horas >= 12 ? 'p. m.' : 'a. m.';
+      horas = horas % 12;
+      if (horas === 0) horas = 12;
+      const horaStr = String(horas).padStart(2, '0');
+      return `${dia}/${mes}/${anio} · ${horaStr}:${minutos} ${ampm}`;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function actualizarHoraEnFormularioSesion() {
+    try {
+      const seccion = document.getElementById('lpt-sesion-lectura-module') || document.getElementById('modal-root') || document;
+      const textoHora = formatearFechaHoraActual();
+      if (!textoHora) return;
+
+      const inputsHora = seccion.querySelectorAll('input[type="time"], input[name*="hora" i], input[id*="hora" i], input[name*="time" i], input[id*="time" i]');
+      const ahora = new Date();
+      const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+      inputsHora.forEach((inp) => {
+        if (!inp || document.activeElement === inp) return;
+        if (inp.type === 'time') {
+          inp.value = hhmm;
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+
+      const etiquetasFecha = seccion.querySelectorAll('[data-session-date], .lpt-session-date, .session-date, span, small, div');
+      etiquetasFecha.forEach((el) => {
+        if (!el || el.children.length > 0) return;
+        const txt = (el.textContent || '').trim();
+        if (/^\d{2}\/\d{2}\/\d{4}\s*·\s*\d{1,2}:\d{2}\s*(a\.\s*m\.|p\.\s*m\.)$/i.test(txt)) {
+          const tarjetaPadre = el.closest('[data-session-item], .lpt-session-item, .lpt-saved-session, [class*="sesion" i], [class*="session" i]');
+          const esNueva = tarjetaPadre && /sesi[oó]n\s*#?\s*3\b/i.test(tarjetaPadre.textContent || '');
+          if (esNueva && txt.includes('02:40 p. m.')) {
+            el.textContent = textoHora;
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  function forzarSincronizacionSesiones() {
+    try {
+      actualizarHoraEnFormularioSesion();
+      if (typeof window.persistAllState === 'function') {
+        window.persistAllState();
+      } else if (typeof window.sincronizarBitacoraNube === 'function') {
+        window.sincronizarBitacoraNube({
+          lptSesionLecturaPersistente: {
+            updatedAt: Date.now()
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const etiqueta = (btn.textContent || '').toLowerCase();
+    if (
+      etiqueta.includes('guardar sesión') ||
+      etiqueta.includes('guardar sesion') ||
+      etiqueta.includes('guardar e integrar') ||
+      etiqueta.includes('nueva sesión de lectura') ||
+      etiqueta.includes('nueva sesion de lectura')
+    ) {
+      setTimeout(() => {
+        forzarSincronizacionSesiones();
+      }, 180);
+      setTimeout(() => {
+        forzarSincronizacionSesiones();
+      }, 600);
+    }
+  }, true);
+})();
+/* ============================================================================
+   PARCHE RECEPTOR — RECONSTRUIR SESIONES DESDE lptSesionLecturaPersistente
+   ============================================================================ */
+(() => {
+  if (window.__lptReceptorSesionesRTDB) return;
+  window.__lptReceptorSesionesRTDB = true;
+
+  function construirTarjetaFallback(sesion, idx) {
+    const num = sesion && sesion.numero ? sesion.numero : (idx + 1);
+    const titulo = (sesion && sesion.titulo) ? sesion.titulo : `Sesión #${num}`;
+    const fecha = (sesion && sesion.fecha) ? sesion.fecha : '';
+    const tramo = (sesion && sesion.tramo) ? sesion.tramo : 'No especificado';
+    const estado = (sesion && sesion.estado) ? sesion.estado : 'Leyendo';
+    const sintesis = (sesion && sesion.sintesis) ? sesion.sintesis : '';
+
+    return `
+      <div class="lpt-saved-session p-3 rounded-xl border space-y-1.5" data-session-item="true" data-session-id="${String(sesion && sesion.id ? sesion.id : 'sesion_' + num).replace(/"/g, '&quot;')}">
+        <div class="flex items-center justify-between gap-2">
+          <strong class="text-sm">${String(titulo).replace(/</g, '&lt;')}</strong>
+          <span class="text-xs opacity-75">${String(fecha).replace(/</g, '&lt;')}</span>
+        </div>
+        <div class="text-xs opacity-80">Tramo: ${String(tramo).replace(/</g, '&lt;')} · Estado: ${String(estado).replace(/</g, '&lt;')}</div>
+        ${sintesis ? `<div class="text-xs">Síntesis: ${String(sintesis).replace(/</g, '&lt;')}</div>` : ''}
+      </div>
+    `.trim();
+  }
+
+  function aplicarRemotoEnDispositivo(datos) {
+    try {
+      const snap = (datos && datos.lptSesionLecturaPersistente) ||
+        (datos && datos.data && datos.data.lptSesionLecturaPersistente) ||
+        (datos && datos.sesiones ? datos : null);
+      if (!snap || typeof snap !== 'object') return;
+
+      try {
+        localStorage.setItem('lpt_sync_sesiones_rtdb_v2', JSON.stringify(snap));
+        localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', JSON.stringify(snap));
+        window.__lptUltimoSnapshotSesiones = snap;
+      } catch (_) {}
+
+      const seccion = document.getElementById('lpt-sesion-lectura-module');
+      if (!seccion) return;
+
+      const sesionesArr = Array.isArray(snap.sesiones) ? snap.sesiones : [];
+      const htmlList = sesionesArr.map((s, i) => (s && typeof s.html === 'string' && s.html.trim()) ? s.html : construirTarjetaFallback(s, i));
+
+      if (htmlList.length > 0) {
+        const actuales = seccion.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session');
+        if (actuales.length < htmlList.length) {
+          const destino = seccion.querySelector('[data-sessions-list], .lpt-sessions-list, #lptSessionPanel') || seccion;
+          const temp = document.createElement('div');
+          temp.innerHTML = htmlList.join('');
+          actuales.forEach((n) => n.remove());
+          Array.from(temp.children).forEach((n) => destino.appendChild(n));
+        }
+      }
+
+      const badge = document.getElementById('lptSessionCountBadge');
+      if (badge) {
+        if (typeof snap.badgeText === 'string' && snap.badgeText.trim()) {
+          badge.textContent = snap.badgeText.trim();
+        } else if (sesionesArr.length > 0) {
+          badge.textContent = `${sesionesArr.length} ${sesionesArr.length === 1 ? 'sesión' : 'sesiones'}`;
+        }
+      }
+
+      const bookLabel = document.getElementById('lptActiveBookLabel');
+      if (bookLabel && typeof snap.activeBookText === 'string' && snap.activeBookText.trim()) {
+        bookLabel.textContent = snap.activeBookText.trim();
+      }
+    } catch (_) {}
+  }
+
+  ['aplicarEstadoDesdeNube', 'aplicarEstadoSesionRemoto', 'aplicarSesionLecturaDOM'].forEach((fnName) => {
+    const orig = window[fnName];
+    if (typeof orig === 'function' && !orig.__lptReceptorWrap) {
+      const wrapped = function (...args) {
+        const r = orig.apply(this, args);
+        if (args && args[0]) {
+          aplicarRemotoEnDispositivo(args[0]);
+          setTimeout(() => aplicarRemotoEnDispositivo(args[0]), 400);
+        }
+        return r;
+      };
+      wrapped.__lptReceptorWrap = true;
+      window[fnName] = wrapped;
+    }
+  });
+
+  setTimeout(() => {
+    try {
+      const raw = localStorage.getItem('lpt_sync_sesiones_rtdb_v2') || localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
+      if (raw) aplicarRemotoEnDispositivo(JSON.parse(raw));
+    } catch (_) {}
+  }, 700);
+})();
+</script>
 </body>
 </html>
