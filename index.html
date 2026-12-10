@@ -16348,6 +16348,530 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   setupPositionAndInterceptors();
   setInterval(repositionFloatingButtonsClearOfUser, 1000);
 })();
+<script>
+(function () {
+  const SESSIONS_KEY = "lpt_reading_sessions_v1";
+
+  function norm(str) {
+    return String(str || "").trim().toLowerCase();
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escAttr(str) {
+    return esc(str).replace(/'/g, "&#39;");
+  }
+
+  function readSessions() {
+    try {
+      const raw = localStorage.getItem(SESSIONS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function getNextSessionNum(workTitle, list = readSessions()) {
+    const key = norm(workTitle);
+    const matches = (Array.isArray(list) ? list : []).filter((s) =>
+      key ? norm(s.work) === key : true
+    );
+    let maxN = matches.length;
+    matches.forEach((s) => {
+      const n = parseInt(s.sessionNumber, 10);
+      if (!Number.isNaN(n) && n >= maxN) maxN = n;
+    });
+    return maxN + 1;
+  }
+
+  function detectWorkTitle() {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    const linked = bodyText.match(/Obra vinculada:\s*([^\n]+)/i);
+    if (linked && linked[1] && !/sin seleccionar/i.test(linked[1])) {
+      return linked[1].trim();
+    }
+
+    const recs = (window.state && Array.isArray(window.state.records)) ? window.state.records : [];
+    const activeId = window.state && (window.state.editingRecordId || window.state.readingRecordId);
+    if (activeId) {
+      const found = recs.find((r) => r && String(r.id) === String(activeId));
+      const t = found && (found.title || found.titulo_entrada_lectura);
+      if (t) return String(t).trim();
+    }
+
+    const lastDoc = bodyText.match(/ÚLTIMO DOCUMENTO TRABAJADO\s+([^\n]+?)(?:\s+Mi Bitácora|\s+Laboratorio|\s+Centro|\s+Taller|\s+Trayectoria|\s+\[Continuar)/i);
+    if (lastDoc && lastDoc[1]) return lastDoc[1].trim();
+
+    return "";
+  }
+
+  function getWorksList() {
+    const map = new Map();
+    const activeW = detectWorkTitle();
+    if (activeW) map.set(norm(activeW), { title: activeW, label: activeW });
+
+    const recs = (window.state && Array.isArray(window.state.records)) ? window.state.records : [];
+    recs.forEach((r) => {
+      if (!r || r.deletedAt) return;
+      const title = String(r.title || r.titulo_entrada_lectura || "").trim();
+      if (!title) return;
+      const author = String(r.autor || "").trim();
+      if (!map.has(norm(title))) {
+        map.set(norm(title), { title, label: author ? `${title} — ${author}` : title });
+      }
+    });
+
+    readSessions().forEach((s) => {
+      const title = String(s.work || "").trim();
+      if (title && !map.has(norm(title))) {
+        map.set(norm(title), { title, label: title });
+      }
+    });
+
+    return Array.from(map.values());
+  }
+
+  function updateSessionLauncherLabel(list) {
+    const btn = document.getElementById("lpt-session-launcher-btn");
+    if (!btn) return;
+    const count = Array.isArray(list) ? list.length : readSessions().length;
+    btn.textContent = count > 0 ? `Lectura por sesión · ${count}` : "Lectura por sesión";
+  }
+
+  function repositionFloatingButtonsClearOfUser() {
+    const sessionBtn = document.getElementById("lpt-session-launcher-btn");
+    if (sessionBtn) {
+      sessionBtn.style.position = "fixed";
+      sessionBtn.style.bottom = "74px";
+      sessionBtn.style.right = "20px";
+      sessionBtn.style.left = "auto";
+      sessionBtn.style.zIndex = "9999";
+    }
+
+    const semillasBtn = document.getElementById("lpt-semillas-module-btn");
+    if (semillasBtn) {
+      semillasBtn.style.position = "fixed";
+      semillasBtn.style.bottom = "122px";
+      semillasBtn.style.right = "20px";
+      semillasBtn.style.left = "auto";
+      semillasBtn.style.zIndex = "9999";
+    }
+  }
+
+  function updateLinkedWorkText(workTitle) {
+    const label = workTitle ? `Obra vinculada: ${workTitle}` : "Obra vinculada: Sin seleccionar";
+    document.querySelectorAll("span, div, p").forEach((el) => {
+      if (el.children.length === 0 && /^Obra vinculada:/i.test((el.textContent || "").trim())) {
+        el.textContent = label;
+      }
+    });
+  }
+
+  function saveSessions(list) {
+    const safe = Array.isArray(list) ? list : [];
+    const ts = Date.now();
+    try {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(safe));
+      localStorage.setItem("lpt_patch_last_local_change", String(ts));
+    } catch (_) {}
+
+    updateSessionLauncherLabel(safe);
+    const activeWork = (safe[0] && safe[0].work) || detectWorkTitle();
+    updateLinkedWorkText(activeWork);
+
+    if (typeof window.sincronizarBitacoraNube === "function") {
+      try {
+        window.sincronizarBitacoraNube({
+          readingSessions: safe,
+          readingSessionsUpdatedAt: ts
+        });
+      } catch (_) {}
+    }
+  }
+
+  function buildSessionEditableFormat(d) {
+    const lines = [
+      `OBRA VINCULADA: ${d.work || "Sin título"}`,
+      `SESIÓN N.º ${d.sessionNumber || 1} | FECHA: ${d.date || ""}`,
+      d.progress ? `TRAMO DE LECTURA: ${d.progress}` : "",
+      d.place ? `LUGAR / DURACIÓN: ${d.place}` : "",
+      d.whatWasRead ? `\nQUÉ SE LEYÓ EN ESTE TRAMO:\n${d.whatWasRead}` : "",
+      d.whatWasDiscovered ? `\nQUÉ SE DESCUBRIÓ EN ESTE TRAMO:\n${d.whatWasDiscovered}` : "",
+      d.characters ? `\nPERSONAJES EN SESIÓN:\n${d.characters}` : "",
+      d.quotes ? `\nCITAS DESTACADAS:\n${d.quotes}` : "",
+      d.glossary ? `\nGLOSARIO DE LA SESIÓN:\n${d.glossary}` : "",
+      d.nextStep ? `\nSIGUIENTE PASO:\n${d.nextStep}` : ""
+    ].filter(Boolean);
+    return lines.join("\n");
+  }
+
+  function printSessionSheet(formattedText, titleText) {
+    let area = document.getElementById("print-area");
+    if (!area) {
+      area = document.createElement("div");
+      area.id = "print-area";
+      document.body.appendChild(area);
+    }
+    area.classList.remove("hidden");
+    area.innerHTML = `
+      <div style="max-width:740px;margin:0 auto;line-height:1.6;">
+        <div style="border-bottom:2px solid #1F3A2E;padding-bottom:8px;margin-bottom:14px;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#5A5854;">MI BITÁCORA — Letras Para Todos · Lectura por sesión</div>
+          <h1 style="margin:4px 0 0;font-size:21px;">${esc(titleText || "Sesión de lectura")}</h1>
+        </div>
+        <pre style="white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:11.5pt;margin:0;">${esc(formattedText)}</pre>
+      </div>
+    `;
+    window.print();
+    setTimeout(() => area.classList.add("hidden"), 600);
+  }
+
+  function downloadSessionTxt(formattedText, titleText) {
+    const blob = new Blob([formattedText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = (titleText || "sesion-lectura").toLowerCase().replace(/[^a-z0-9-_]+/gi, "-");
+    a.href = url;
+    a.download = `${slug || "sesion"}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function ensureCustomSessionModal() {
+    let modal = document.getElementById("lpt-session-modal-v2");
+    if (modal) return modal;
+
+    const today = new Date().toISOString().slice(0, 10);
+    modal = document.createElement("div");
+    modal.id = "lpt-session-modal-v2";
+    modal.className = "no-print";
+    modal.style.cssText = [
+      "position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;",
+      "background:rgba(15,12,10,0.68);backdrop-filter:blur(2px);padding:16px;"
+    ].join("");
+
+    modal.innerHTML = `
+      <div style="width:100%;max-width:760px;max-height:92vh;overflow:auto;background:#FAF7F2;color:#2B2D2F;border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.38);font-family:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;font-size:19px;font-weight:700;">Lectura por sesión · Qué se leyó y qué se descubrió</h3>
+            <div style="font-size:12px;color:#5A5854;">Estructura por sesión vinculada a tu obra, con formato editable, imprimible y sincronizado.</div>
+          </div>
+          <button type="button" id="lpt-s2-close" style="border:none;background:#EFE8DC;color:#2B2D2F;border-radius:8px;padding:6px 10px;cursor:pointer;">✕</button>
+        </div>
+
+        <form id="lpt-s2-form" style="display:grid;gap:11px;">
+          <input type="hidden" id="lpt-s2-id" />
+
+          <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;background:#FFFDF9;padding:12px;border-radius:10px;border:1px solid #DFD6C7;">
+            <div style="display:grid;gap:8px;">
+              <label style="display:grid;gap:4px;font-size:13px;font-weight:700;">
+                Obra vinculada
+                <select id="lpt-s2-work-select" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;"></select>
+              </label>
+              <input type="text" id="lpt-s2-work" required placeholder="Título de la obra vinculada" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;" />
+            </div>
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:700;width:110px;">
+              N.º sesión
+              <input type="number" id="lpt-s2-num" min="1" required style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;font-weight:700;" />
+            </label>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Fecha
+              <input type="date" id="lpt-s2-date" value="${today}" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;" />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Tramo / páginas / capítulo
+              <input type="text" id="lpt-s2-progress" placeholder="Ej. Págs. 1-28 · Cap. I" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;" />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Lugar / duración
+              <input type="text" id="lpt-s2-place" placeholder="Ej. Estudio · 40 min" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;" />
+            </label>
+          </div>
+
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:700;background:#FFFDF9;padding:11px;border-radius:10px;border:1px solid #DFD6C7;">
+            <span>¿Qué se leyó en este tramo de lectura?</span>
+            <textarea id="lpt-s2-read" rows="3" placeholder="Resume los hechos, escenas, argumentos o pasajes abarcados en esta sesión..." style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;font-weight:400;resize:vertical;"></textarea>
+          </label>
+
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:700;background:#FFFDF9;padding:11px;border-radius:10px;border:1px solid #DFD6C7;">
+            <span>¿Qué se descubrió en este tramo de lectura?</span>
+            <textarea id="lpt-s2-discovered" rows="3" placeholder="Registra hallazgos, tensiones nuevas, símbolos, cambios de rumbo o revelaciones del tramo..." style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;font-weight:400;resize:vertical;"></textarea>
+          </label>
+
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+            Personajes que aparecen en la sesión
+            <textarea id="lpt-s2-characters" rows="2" placeholder="Nombres o roles de personajes presentes en este tramo..." style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;resize:vertical;"></textarea>
+          </label>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Citas destacadas
+              <textarea id="lpt-s2-quotes" rows="2" placeholder="«Cita o frase clave...»" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;resize:vertical;"></textarea>
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+              Glosario de la sesión (Término : Definición)
+              <textarea id="lpt-s2-glossary" rows="2" placeholder="Término : Sentido o definición" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;resize:vertical;"></textarea>
+            </label>
+          </div>
+
+          <label style="display:grid;gap:4px;font-size:13px;font-weight:600;">
+            Siguiente paso para la próxima sesión
+            <input type="text" id="lpt-s2-next" placeholder="Ej. Observar cómo evoluciona el descubrimiento en el siguiente capítulo" style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;" />
+          </label>
+
+          <div style="background:#FFFDF9;border:1px solid #DFD6C7;border-radius:10px;padding:12px;display:grid;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:13px;font-weight:700;">Formato editable e imprimible de la sesión</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="lpt-s2-gen-fmt" style="border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;border-radius:7px;padding:5px 9px;font-size:12px;cursor:pointer;">Generar formato</button>
+                <button type="button" id="lpt-s2-txt" style="border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;border-radius:7px;padding:5px 9px;font-size:12px;cursor:pointer;">Descargar .TXT</button>
+                <button type="button" id="lpt-s2-print" style="border:none;background:#B85D3B;color:#FAF7F2;border-radius:7px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">Imprimir</button>
+              </div>
+            </div>
+            <textarea id="lpt-s2-editable" rows="5" placeholder="Edita aquí el formato final de la sesión antes de imprimir..." style="padding:8px 10px;border-radius:8px;border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;font-size:12.5px;resize:vertical;"></textarea>
+          </div>
+
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;flex-wrap:wrap;">
+            <button type="button" id="lpt-s2-new" style="border:1px solid #DFD6C7;background:#FFFDF9;color:#2B2D2F;border-radius:8px;padding:8px 12px;cursor:pointer;">Nueva sesión</button>
+            <button type="submit" style="border:none;background:#1F3A2E;color:#FAF7F2;border-radius:8px;padding:9px 15px;font-weight:600;cursor:pointer;">Guardar y sincronizar</button>
+          </div>
+        </form>
+
+        <hr style="border:none;border-top:1px solid #DFD6C7;margin:16px 0;" />
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Sesiones guardadas</div>
+        <div id="lpt-s2-list" style="display:grid;gap:10px;"></div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const workSelect = document.getElementById("lpt-s2-work-select");
+    const workInput = document.getElementById("lpt-s2-work");
+    const numInput = document.getElementById("lpt-s2-num");
+    const idInput = document.getElementById("lpt-s2-id");
+    const edBox = document.getElementById("lpt-s2-editable");
+
+    function collectData() {
+      return {
+        work: workInput.value.trim(),
+        sessionNumber: parseInt(numInput.value, 10) || getNextSessionNum(workInput.value),
+        date: document.getElementById("lpt-s2-date").value || today,
+        progress: document.getElementById("lpt-s2-progress").value.trim(),
+        place: document.getElementById("lpt-s2-place").value.trim(),
+        whatWasRead: document.getElementById("lpt-s2-read").value.trim(),
+        whatWasDiscovered: document.getElementById("lpt-s2-discovered").value.trim(),
+        notes: document.getElementById("lpt-s2-read").value.trim(),
+        characters: document.getElementById("lpt-s2-characters").value.trim(),
+        quotes: document.getElementById("lpt-s2-quotes").value.trim(),
+        glossary: document.getElementById("lpt-s2-glossary").value.trim(),
+        nextStep: document.getElementById("lpt-s2-next").value.trim(),
+        editableFormat: edBox.value.trim()
+      };
+    }
+
+    function refreshNumIfNew() {
+      if (!idInput.value.trim()) {
+        numInput.value = String(getNextSessionNum(workInput.value));
+      }
+    }
+
+    workSelect.addEventListener("change", () => {
+      if (workSelect.value === "__CUSTOM__") {
+        workInput.focus();
+      } else if (workSelect.value) {
+        workInput.value = workSelect.value;
+        refreshNumIfNew();
+        updateLinkedWorkText(workInput.value);
+      }
+    });
+
+    workInput.addEventListener("input", refreshNumIfNew);
+
+    document.getElementById("lpt-s2-gen-fmt").addEventListener("click", () => {
+      edBox.value = buildSessionEditableFormat(collectData());
+    });
+
+    document.getElementById("lpt-s2-print").addEventListener("click", () => {
+      const d = collectData();
+      const text = d.editableFormat || buildSessionEditableFormat(d);
+      printSessionSheet(text, `Sesión ${d.sessionNumber} · ${d.work || "Lectura"}`);
+    });
+
+    document.getElementById("lpt-s2-txt").addEventListener("click", () => {
+      const d = collectData();
+      const text = d.editableFormat || buildSessionEditableFormat(d);
+      downloadSessionTxt(text, `sesion-${d.sessionNumber}-${d.work || "lectura"}`);
+    });
+
+    document.getElementById("lpt-s2-close").addEventListener("click", () => {
+      modal.style.display = "none";
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.style.display = "none";
+    });
+    document.getElementById("lpt-s2-new").addEventListener("click", () => fillForm(null));
+
+    document.getElementById("lpt-s2-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const d = collectData();
+      if (!d.work) return;
+
+      const list = readSessions();
+      const now = Date.now();
+      const existingId = idInput.value.trim();
+
+      if (existingId) {
+        const idx = list.findIndex((item) => item.id === existingId);
+        if (idx >= 0) {
+          list[idx] = { ...list[idx], ...d, updatedAt: now };
+        }
+      } else {
+        list.unshift({
+          id: "ses_" + now + "_" + Math.random().toString(36).slice(2, 6),
+          ...d,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+
+      saveSessions(list);
+      fillForm(null);
+      renderList();
+    });
+
+    function populateWorks(selected) {
+      const works = getWorksList();
+      workSelect.innerHTML = [
+        `<option value="">— Seleccionar obra vinculada —</option>`,
+        ...works.map(
+          (w) => `<option value="${escAttr(w.title)}" ${norm(w.title) === norm(selected) ? "selected" : ""}>${esc(w.label)}</option>`
+        ),
+        `<option value="__CUSTOM__">Escribir otra obra...</option>`
+      ].join("");
+    }
+
+    function fillForm(s) {
+      const defaultWork = s ? (s.work || "") : (detectWorkTitle() || (readSessions()[0] ? readSessions()[0].work || "" : ""));
+      populateWorks(defaultWork);
+      idInput.value = s ? s.id : "";
+      workInput.value = s ? (s.work || "") : defaultWork;
+      numInput.value = s ? String(s.sessionNumber || 1) : String(getNextSessionNum(defaultWork));
+      document.getElementById("lpt-s2-date").value = s ? (s.date || today) : today;
+      document.getElementById("lpt-s2-progress").value = s ? (s.progress || "") : "";
+      document.getElementById("lpt-s2-place").value = s ? (s.place || "") : "";
+      document.getElementById("lpt-s2-read").value = s ? (s.whatWasRead || s.notes || "") : "";
+      document.getElementById("lpt-s2-discovered").value = s ? (s.whatWasDiscovered || "") : "";
+      document.getElementById("lpt-s2-characters").value = s ? (s.characters || "") : "";
+      document.getElementById("lpt-s2-quotes").value = s ? (s.quotes || "") : "";
+      document.getElementById("lpt-s2-glossary").value = s ? (s.glossary || "") : "";
+      document.getElementById("lpt-s2-next").value = s ? (s.nextStep || "") : "";
+      edBox.value = s ? (s.editableFormat || buildSessionEditableFormat(s)) : "";
+    }
+
+    function renderList() {
+      const box = document.getElementById("lpt-s2-list");
+      const list = readSessions();
+      updateSessionLauncherLabel(list);
+      if (!box) return;
+
+      if (!list.length) {
+        box.innerHTML = `<div style="font-size:13px;color:#5A5854;">Aún no hay sesiones registradas. Crea la primera arriba.</div>`;
+        return;
+      }
+
+      box.innerHTML = list.map((s) => {
+        const readTxt = s.whatWasRead || s.notes || "";
+        const discTxt = s.whatWasDiscovered || "";
+        return `
+          <div style="border:1px solid #DFD6C7;background:#FFFDF9;border-radius:10px;padding:12px 14px;display:grid;gap:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+              <div>
+                <div style="font-weight:700;font-size:15px;">Sesión ${esc(String(s.sessionNumber || 1))} · ${esc(s.work)}</div>
+                <div style="font-size:12px;color:#5A5854;">
+                  ${esc(s.date || "")}${s.progress ? " · " + esc(s.progress) : ""}${s.place ? " · " + esc(s.place) : ""}
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                <button type="button" data-s2-edit="${escAttr(s.id)}" style="border:1px solid #DFD6C7;background:#FAF7F2;color:#2B2D2F;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px;">Editar</button>
+                <button type="button" data-s2-del="${escAttr(s.id)}" style="border:1px solid #E2B4B4;background:#FFF5F5;color:#9B1C1C;border-radius:7px;padding:5px 9px;cursor:pointer;font-size:12px;">Borrar</button>
+              </div>
+            </div>
+            ${readTxt ? `<div style="font-size:13px;white-space:pre-wrap;"><strong>Qué se leyó:</strong> ${esc(readTxt)}</div>` : ""}
+            ${discTxt ? `<div style="font-size:13px;background:#FAF7F2;padding:8px 10px;border-radius:8px;border-left:3px solid #B85D3B;white-space:pre-wrap;"><strong>Qué se descubrió:</strong> ${esc(discTxt)}</div>` : ""}
+            ${s.characters ? `<div style="font-size:12.5px;"><strong>Personajes:</strong> ${esc(s.characters)}</div>` : ""}
+            ${s.quotes ? `<div style="font-size:12.5px;white-space:pre-wrap;"><strong>Citas:</strong> ${esc(s.quotes)}</div>` : ""}
+            ${s.glossary ? `<div style="font-size:12.5px;white-space:pre-wrap;"><strong>Glosario:</strong> ${esc(s.glossary)}</div>` : ""}
+            ${s.nextStep ? `<div style="font-size:12px;color:#4A5D4E;"><strong>Siguiente paso:</strong> ${esc(s.nextStep)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      box.querySelectorAll("[data-s2-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = readSessions().find((x) => x.id === btn.getAttribute("data-s2-edit"));
+          if (found) fillForm(found);
+        });
+      });
+
+      box.querySelectorAll("[data-s2-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const filtered = readSessions().filter((x) => x.id !== btn.getAttribute("data-s2-del"));
+          saveSessions(filtered);
+          renderList();
+        });
+      });
+    }
+
+    modal._fillForm = fillForm;
+    modal._renderList = renderList;
+    return modal;
+  }
+
+  window.abrirGestorLecturaSesion = function (sessionId = null) {
+    const modal = ensureCustomSessionModal();
+    const found = sessionId ? readSessions().find((x) => x.id === sessionId) : null;
+    modal._fillForm(found || null);
+    modal._renderList();
+    modal.style.display = "flex";
+  };
+
+  function setupPositionAndInterceptors() {
+    repositionFloatingButtonsClearOfUser();
+    updateSessionLauncherLabel(readSessions());
+  }
+
+  document.addEventListener("click", (e) => {
+    const target = e.target.closest("button, a, div, span");
+    if (!target) return;
+    if (target.closest("#lpt-session-modal-v2")) return;
+
+    const txt = (target.textContent || "").trim();
+    if (target.id === "lpt-session-launcher-btn" || /^📖?\s*Lectura por Sesi[oó]n/i.test(txt)) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.abrirGestorLecturaSesion(null);
+    }
+  }, true);
+
+  const obs = new MutationObserver(setupPositionAndInterceptors);
+  if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", setupPositionAndInterceptors);
+  setupPositionAndInterceptors();
+  setInterval(repositionFloatingButtonsClearOfUser, 1000);
+})();
 </script>
 </body>
 </html>
