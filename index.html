@@ -15399,6 +15399,360 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   document.addEventListener("DOMContentLoaded", maybeMountSemillasView);
   maybeMountSemillasView();
 })();
+<script>
+(function () {
+  const SESSION_ID = "semillas_de_palabras";
+  const MODULE_ID = "creativo";
+  const EMBED_URL = "https://sites.google.com/view/semillasdepalabrasplataformade/full-page-embed?authuser=3";
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function escAttr(str) {
+    return esc(str).replace(/'/g, "&#39;");
+  }
+
+  function ensureSemillasInConfig() {
+    if (!Array.isArray(window.MODULES_CONFIG)) return;
+    const mod = window.MODULES_CONFIG.find((m) => m && m.id === MODULE_ID);
+    if (!mod || !Array.isArray(mod.sessions)) return;
+    if (!mod.sessions.some((s) => s && s.id === SESSION_ID)) {
+      mod.sessions.push({
+        id: SESSION_ID,
+        title: "Semillas de Palabras",
+        desc: "Taller creativo conectado a la Ruleta de Consignas, con formatos rellenables, editables, guardables e imprimibles.",
+        customView: "semillasDePalabras",
+        fields: [
+          { name: "title", label: "Título o semilla", type: "text", required: true },
+          { name: "date", label: "Fecha", type: "date", defaultToday: true },
+          { name: "content", label: "Texto editable", type: "richtext" },
+          { name: "tags", label: "Etiquetas", type: "tags" }
+        ]
+      });
+    }
+  }
+
+  function getRouletteSeed() {
+    const pr = window.state && window.state.promptRoulette;
+    if (pr && pr.selectedPrompt) {
+      if (typeof pr.selectedPrompt === "string") {
+        return { title: pr.selectedPrompt.slice(0, 80), prompt: pr.selectedPrompt, category: "Consigna libre" };
+      }
+      const txt = pr.selectedPrompt.prompt || pr.selectedPrompt.consigna || pr.selectedPrompt.title || pr.selectedPrompt.text || "";
+      return {
+        title: pr.selectedPrompt.title || txt.slice(0, 80) || "Semilla de la ruleta",
+        prompt: txt || pr.selectedPrompt.title || "",
+        category: pr.selectedPrompt.category || pr.selectedPrompt.categoria || "Consigna libre"
+      };
+    }
+    const root = document.getElementById("view-root");
+    if (root) {
+      const blocks = Array.from(root.querySelectorAll("p, blockquote, h3, h4"))
+        .map((el) => (el.textContent || "").trim())
+        .filter((t) => t.length >= 15 && t.length <= 240 && !/ruleta de consignas/i.test(t));
+      if (blocks.length) {
+        return { title: blocks[0].slice(0, 80), prompt: blocks[0], category: "Consigna libre" };
+      }
+    }
+    return null;
+  }
+
+  function getSavedSemillas() {
+    const recs = (window.state && Array.isArray(window.state.records)) ? window.state.records : [];
+    return recs
+      .filter((r) => r && !r.deletedAt && r.module === MODULE_ID && r.sessionId === SESSION_ID)
+      .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  }
+
+  function printSeedSheet(data) {
+    let area = document.getElementById("print-area");
+    if (!area) {
+      area = document.createElement("div");
+      area.id = "print-area";
+      document.body.appendChild(area);
+    }
+    area.classList.remove("hidden");
+    area.innerHTML = `
+      <div style="max-width:740px;margin:0 auto;line-height:1.65;">
+        <div style="border-bottom:2px solid #1F3A2E;padding-bottom:8px;margin-bottom:14px;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#5A5854;">MI BITÁCORA — Letras Para Todos · Semillas de Palabras</div>
+          <h1 style="margin:4px 0 0;font-size:22px;">${esc(data.title || "Sin título")}</h1>
+          <div style="font-size:12.5px;color:#5A5854;margin-top:4px;">${esc(data.date || "")}${data.seedType ? " · " + esc(data.seedType) : ""}</div>
+        </div>
+        ${data.seedPrompt ? `<p><strong>Semilla / consigna:</strong><br><span style="white-space:pre-wrap;">${esc(data.seedPrompt)}</span></p>` : ""}
+        ${data.sensory ? `<p><strong>Imágenes y sensaciones:</strong><br><span style="white-space:pre-wrap;">${esc(data.sensory)}</span></p>` : ""}
+        ${data.editableDraft ? `<div style="margin:14px 0;padding:12px;border-left:3px solid #B85D3B;background:#FAF7F2;white-space:pre-wrap;">${esc(data.editableDraft)}</div>` : ""}
+        ${data.notes ? `<p><strong>Notas de taller:</strong><br><span style="white-space:pre-wrap;">${esc(data.notes)}</span></p>` : ""}
+        ${data.tags ? `<p style="font-size:12px;color:#5A5854;"><strong>Etiquetas:</strong> ${esc(data.tags)}</p>` : ""}
+      </div>
+    `;
+    window.print();
+    setTimeout(() => area.classList.add("hidden"), 600);
+  }
+
+  function renderSemillasIntoRoot(prefillSeed = null) {
+    const root = document.getElementById("view-root");
+    if (!root) return;
+    const today = new Date().toISOString().slice(0, 10);
+
+    root.innerHTML = `
+      <div class="space-y-6">
+        <div class="surface-card p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-terracota">Taller Creativo · Semillas de Palabras</div>
+            <h3 class="font-editorial text-2xl font-bold mt-1">Semillas de Palabras</h3>
+            <p class="text-sm mt-1" style="color: var(--text-secondary);">
+              Formatos rellenables, editables, guardables en Mi Bitácora y en la nube, e imprimibles.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="sp2-pull-seed" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-terracota text-marfil">
+              Traer consigna de la ruleta
+            </button>
+            <a href="${escAttr(EMBED_URL)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl border text-xs font-semibold" style="border-color: var(--border-subtle);">
+              Abrir Semillas de Palabras ↗
+            </a>
+            <button type="button" id="sp2-reset" class="px-3.5 py-2 rounded-xl border text-xs font-semibold" style="border-color: var(--border-subtle);">
+              Nuevo formato
+            </button>
+          </div>
+        </div>
+
+        <form id="sp2-form" class="surface-card p-5 space-y-4">
+          <input type="hidden" id="sp2-id" />
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label class="space-y-1 text-sm font-medium md:col-span-2">
+              <span>Título o semilla *</span>
+              <input type="text" id="sp2-title" required placeholder="Ej. Semilla de lluvia sobre el patio" class="input-editorial" />
+            </label>
+            <label class="space-y-1 text-sm font-medium">
+              <span>Fecha</span>
+              <input type="date" id="sp2-date" value="${today}" class="input-editorial" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <label class="space-y-1 text-sm font-medium">
+              <span>Tipo de semilla / consigna</span>
+              <select id="sp2-type" class="input-editorial">
+                <option value="Consigna libre">Consigna libre</option>
+                <option value="Semilla poética">Semilla poética</option>
+                <option value="Semilla narrativa">Semilla narrativa</option>
+                <option value="Memoria y evocación">Memoria y evocación</option>
+                <option value="Observación sensorial">Observación sensorial</option>
+              </select>
+            </label>
+            <label class="space-y-1 text-sm font-medium">
+              <span>Etiquetas (separadas por coma)</span>
+              <input type="text" id="sp2-tags" placeholder="semillas, taller, ruleta..." class="input-editorial" />
+            </label>
+          </div>
+
+          <label class="space-y-1 text-sm font-medium block">
+            <span>Semilla / consigna detonante (rellenable)</span>
+            <textarea id="sp2-prompt" rows="2" placeholder="Consigna de la ruleta o palabra/frase detonante..." class="input-editorial"></textarea>
+          </label>
+
+          <label class="space-y-1 text-sm font-medium block">
+            <span>Imágenes, sensaciones y palabras clave (rellenable)</span>
+            <textarea id="sp2-sensory" rows="2" placeholder="Imágenes, sonidos, atmósferas o matices..." class="input-editorial"></textarea>
+          </label>
+
+          <label class="space-y-1 text-sm font-medium block">
+            <span>Formato editable (redacta y corrige aquí tu texto)</span>
+            <textarea id="sp2-draft" rows="7" placeholder="Escribe y edita libremente tu texto creativo..." class="input-editorial font-lectura"></textarea>
+          </label>
+
+          <label class="space-y-1 text-sm font-medium block">
+            <span>Notas de taller y revisión</span>
+            <textarea id="sp2-notes" rows="2" placeholder="Observaciones, variantes o ajustes..." class="input-editorial"></textarea>
+          </label>
+
+          <div class="flex flex-wrap justify-end gap-2 pt-2 border-t" style="border-color: var(--border-subtle);">
+            <button type="button" id="sp2-print" class="px-3.5 py-2 rounded-xl border text-xs font-semibold" style="border-color: var(--border-subtle);">
+              Imprimir formato
+            </button>
+            <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-bosque text-marfil">
+              Guardar en Mi Bitácora
+            </button>
+          </div>
+        </form>
+
+        <div class="surface-card p-5 space-y-3">
+          <h4 class="font-editorial text-lg font-bold">Guardados en Semillas de Palabras</h4>
+          <div id="sp2-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
+    `;
+
+    function getFormData() {
+      return {
+        id: (document.getElementById("sp2-id")?.value || "").trim(),
+        title: (document.getElementById("sp2-title")?.value || "").trim(),
+        date: (document.getElementById("sp2-date")?.value || today).trim(),
+        seedType: (document.getElementById("sp2-type")?.value || "Consigna libre").trim(),
+        tags: (document.getElementById("sp2-tags")?.value || "").trim(),
+        seedPrompt: (document.getElementById("sp2-prompt")?.value || "").trim(),
+        sensory: (document.getElementById("sp2-sensory")?.value || "").trim(),
+        editableDraft: (document.getElementById("sp2-draft")?.value || "").trim(),
+        notes: (document.getElementById("sp2-notes")?.value || "").trim()
+      };
+    }
+
+    function fillForm(rec) {
+      document.getElementById("sp2-id").value = rec && rec.id ? rec.id : "";
+      document.getElementById("sp2-title").value = rec && rec.title ? rec.title : "";
+      document.getElementById("sp2-date").value = rec && rec.date ? rec.date : today;
+      document.getElementById("sp2-type").value = rec && rec.seed_type ? rec.seed_type : "Consigna libre";
+      document.getElementById("sp2-tags").value = rec && Array.isArray(rec.tags) ? rec.tags.join(", ") : "";
+      document.getElementById("sp2-prompt").value = rec && rec.seed_prompt ? rec.seed_prompt : "";
+      document.getElementById("sp2-sensory").value = rec && rec.sensory_notes ? rec.sensory_notes : "";
+      document.getElementById("sp2-draft").value = rec && rec.editable_draft ? rec.editable_draft : "";
+      document.getElementById("sp2-notes").value = rec && rec.workshop_notes ? rec.workshop_notes : "";
+    }
+
+    function paintList() {
+      const box = document.getElementById("sp2-list");
+      const rows = getSavedSemillas();
+      if (!box) return;
+      if (!rows.length) {
+        box.innerHTML = `<p class="text-sm col-span-full" style="color: var(--text-secondary);">Aún no hay creaciones guardadas aquí. Rellena el formato y haz clic en <strong>Guardar en Mi Bitácora</strong>.</p>`;
+        return;
+      }
+      box.innerHTML = rows.map((r) => `
+        <div class="p-4 rounded-xl border space-y-2" style="border-color: var(--border-subtle); background-color: var(--bg-page);">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-editorial font-bold text-base">${esc(r.title || "Sin título")}</div>
+              <div class="text-xs" style="color: var(--text-secondary);">${esc(r.date || "")}${r.seed_type ? " · " + esc(r.seed_type) : ""}</div>
+            </div>
+            <button type="button" data-sp2-edit="${escAttr(r.id)}" class="px-2.5 py-1 rounded-lg border text-xs font-semibold" style="border-color: var(--border-subtle);">Editar</button>
+          </div>
+          <p class="text-xs line-clamp-3" style="color: var(--text-secondary);">${esc(r.editable_draft || r.seed_prompt || "")}</p>
+        </div>
+      `).join("");
+
+      box.querySelectorAll("[data-sp2-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = rows.find((x) => String(x.id) === String(btn.getAttribute("data-sp2-edit")));
+          if (item) fillForm(item);
+        });
+      });
+    }
+
+    if (prefillSeed) {
+      if (prefillSeed.title) document.getElementById("sp2-title").value = prefillSeed.title;
+      if (prefillSeed.prompt) document.getElementById("sp2-prompt").value = prefillSeed.prompt;
+    }
+
+    document.getElementById("sp2-pull-seed")?.addEventListener("click", () => {
+      const s = getRouletteSeed();
+      if (!s) {
+        if (typeof window.showToast === "function") window.showToast("Sortea primero una consigna en la Ruleta de Consignas.", "info");
+        return;
+      }
+      if (s.title && !document.getElementById("sp2-title").value.trim()) document.getElementById("sp2-title").value = s.title;
+      if (s.prompt) document.getElementById("sp2-prompt").value = s.prompt;
+      if (typeof window.showToast === "function") window.showToast("Consigna cargada en Semillas de Palabras.", "success");
+    });
+
+    document.getElementById("sp2-reset")?.addEventListener("click", () => fillForm(null));
+    document.getElementById("sp2-print")?.addEventListener("click", () => printSeedSheet(getFormData()));
+
+    document.getElementById("sp2-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.state || !Array.isArray(window.state.records)) return;
+      const d = getFormData();
+      if (!d.title) return;
+      const now = Date.now();
+      const tags = d.tags.split(",").map((t) => t.trim()).filter(Boolean);
+      const htmlContent = `<p><strong>Semilla:</strong> ${esc(d.seedPrompt || "-")}</p><div>${esc(d.editableDraft || "").replace(/\n/g, "<br>")}</div>`;
+
+      if (d.id) {
+        const idx = window.state.records.findIndex((r) => r && String(r.id) === String(d.id));
+        if (idx >= 0) {
+          window.state.records[idx] = {
+            ...window.state.records[idx],
+            title: d.title,
+            date: d.date,
+            seed_type: d.seedType,
+            seed_prompt: d.seedPrompt,
+            sensory_notes: d.sensory,
+            editable_draft: d.editableDraft,
+            workshop_notes: d.notes,
+            tags,
+            content: htmlContent,
+            updatedAt: now
+          };
+        }
+      } else {
+        window.state.records.unshift({
+          id: "sp2_" + now + "_" + Math.random().toString(36).slice(2, 6),
+          module: MODULE_ID,
+          sessionId: SESSION_ID,
+          title: d.title,
+          date: d.date,
+          seed_type: d.seedType,
+          seed_prompt: d.seedPrompt,
+          sensory_notes: d.sensory,
+          editable_draft: d.editableDraft,
+          workshop_notes: d.notes,
+          tags,
+          content: htmlContent,
+          favorite: false,
+          deletedAt: null,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+
+      if (typeof window.persistAllState === "function") await window.persistAllState();
+      if (typeof window.showToast === "function") window.showToast("Guardado y sincronizado.", "success");
+      paintList();
+    });
+
+    paintList();
+  }
+
+  function openSemillasWorkshopNow(seedObj = null) {
+    ensureSemillasInConfig();
+    if (window.state) {
+      window.state.activeModule = MODULE_ID;
+      window.state.activeSession = SESSION_ID;
+    }
+    setTimeout(() => renderSemillasIntoRoot(seedObj), 60);
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("button, a, div, span");
+    if (!el) return;
+    const txt = (el.textContent || "").trim();
+    if (/^Semillas de Palabras$/i.test(txt)) {
+      e.preventDefault();
+      e.stopPropagation();
+      openSemillasWorkshopNow(null);
+    }
+  }, true);
+
+  if (typeof window.navigateTo === "function") {
+    const origNav = window.navigateTo;
+    window.navigateTo = function (modId, sessId) {
+      ensureSemillasInConfig();
+      const res = origNav.apply(this, arguments);
+      if (modId === MODULE_ID && sessId === SESSION_ID) {
+        setTimeout(() => renderSemillasIntoRoot(null), 60);
+      }
+      return res;
+    };
+  }
+
+  ensureSemillasInConfig();
+})();
 </script>
 </body>
 </html>
