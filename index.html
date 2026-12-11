@@ -16873,5 +16873,1152 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   setInterval(repositionFloatingButtonsClearOfUser, 1000);
 })();
 </script>
+  <!-- =====================================================================
+     PARTE 1 (ADITIVA): PLANIFICACIÓN POR SESIÓN, ASISTENCIA Y PERMISOS
+     Espacio aislado: window.LptSemillasModulo1 (no altera lógica previa)
+     ===================================================================== -->
+<section id="lpt-m1-panel" aria-label="Planificación de sesiones, asistencia y permisos" style="margin:24px auto;max-width:1120px;padding:20px;border-radius:14px;background:#fffdf9;color:#1f2924;border:1px solid #dfd6c7;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.06);">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e7dfd1;padding-bottom:14px;margin-bottom:18px;">
+    <div>
+      <h2 style="margin:0;font-size:1.25rem;color:#1d3b2b;">Semillas de Palabras · Sesiones, Asistencia y Permisos (Parte 1)</h2>
+      <p id="lpt-m1-status" style="margin:4px 0 0;font-size:.88rem;color:#4f5d54;">Listo · Guardado local automático en navegador</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button type="button" data-lpt-tab="sesiones" class="lpt-m1-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">1. Planificación y Asistencia</button>
+      <button type="button" data-lpt-tab="permisos" class="lpt-m1-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#faf7f2;color:#1d3b2b;cursor:pointer;font-weight:600;">2. Permisos y Uso Fotográfico</button>
+      <button type="button" id="lpt-m1-export-json" style="padding:8px 14px;border-radius:8px;border:1px solid #8c583a;background:#fff;color:#8c583a;cursor:pointer;font-weight:600;">Exportar JSON</button>
+      <button type="button" id="lpt-m1-print" style="padding:8px 14px;border-radius:8px;border:1px solid #355245;background:#eef4f0;color:#1d3b2b;cursor:pointer;font-weight:600;">Imprimir / Guardar PDF</button>
+    </div>
+  </div>
+
+  <!-- PESTAÑA 1: SESIONES Y ASISTENCIA -->
+  <div id="lpt-m1-view-sesiones">
+    <form id="lpt-m1-session-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Taller / Grupo *</label>
+        <input type="text" id="m1-taller" required placeholder="Ej. Exploradores de historias (10-13 años)" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">N.° de Sesión *</label>
+        <input type="number" id="m1-num-sesion" min="1" value="1" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Título de la Sesión *</label>
+        <input type="text" id="m1-titulo-sesion" required placeholder="Ej. Sembrar la primera imagen" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Fecha *</label>
+        <input type="date" id="m1-fecha" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Horario / Duración (min)</label>
+        <input type="text" id="m1-duracion" placeholder="Ej. 14:00 - 17:00 (180 min)" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Objetivo Específico *</label>
+        <input type="text" id="m1-objetivo" required placeholder="Qué lograrán los participantes" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div style="grid-column:1/-1;">
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Eje Temático, Lectura o Consigna Detonante</label>
+        <input type="text" id="m1-consigna" placeholder="Texto base, pregunta disparadora o tema central" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">1. Bienvenida y Rompehielo</label>
+        <textarea id="m1-mom-inicio" rows="2" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">2. Desarrollo Central</label>
+        <textarea id="m1-mom-desarrollo" rows="2" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">3. Ejercicio Práctico / Creación</label>
+        <textarea id="m1-mom-practica" rows="2" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">4. Cierre y Retroalimentación</label>
+        <textarea id="m1-mom-cierre" rows="2" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Materiales y Recursos</label>
+        <textarea id="m1-materiales" rows="2" placeholder="Hojas, lápices, copias, proyector..." style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Ajustes / Protección de Menores / Cierre</label>
+        <textarea id="m1-notas" rows="2" placeholder="Adaptaciones, cuidado de menores o evaluación tras la sesión" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+
+      <!-- LISTA DE ASISTENCIA DENTRO DE LA SESIÓN -->
+      <div style="grid-column:1/-1;background:#fff;padding:12px;border-radius:8px;border:1px solid #dfd6c7;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <strong>Registro de Asistencia de la Sesión</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <input type="text" id="m1-asistente-nombre" placeholder="Nombre del participante" style="padding:6px 10px;border:1px solid #cbbda7;border-radius:6px;">
+            <select id="m1-asistente-estado" style="padding:6px 10px;border:1px solid #cbbda7;border-radius:6px;">
+              <option value="Asistió">Asistió</option>
+              <option value="Tardanza">Tardanza</option>
+              <option value="Inasistencia justificada">Inasistencia justificada</option>
+              <option value="Inasistencia sin justificar">Inasistencia sin justificar</option>
+            </select>
+            <input type="text" id="m1-asistente-obs" placeholder="Firma / observación" style="padding:6px 10px;border:1px solid #cbbda7;border-radius:6px;">
+            <button type="button" id="m1-add-asistente" style="padding:6px 12px;border-radius:6px;border:none;background:#355245;color:#fff;cursor:pointer;font-weight:600;">+ Añadir asistente</button>
+          </div>
+        </div>
+        <ul id="m1-draft-asistencia-list" style="margin:0;padding-left:18px;font-size:.9rem;"></ul>
+      </div>
+
+      <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;">
+        <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">Guardar Sesión y Asistencia</button>
+        <button type="button" id="m1-clear-session" style="padding:10px 14px;border-radius:8px;border:1px solid #cbbda7;background:#fff;color:#333;cursor:pointer;">Limpiar formulario</button>
+      </div>
+    </form>
+
+    <div id="lpt-m1-sesiones-list" style="display:grid;gap:12px;"></div>
+  </div>
+
+  <!-- PESTAÑA 2: AUTORIZACIONES, PERMISOS Y USO FOTOGRÁFICO -->
+  <div id="lpt-m1-view-permisos" style="display:none;">
+    <form id="lpt-m1-permiso-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Tipo de Permiso / Autorización *</label>
+        <select id="m1-perm-tipo" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Autorización de uso de imagen y fotografía">Uso de imagen y fotografía</option>
+          <option value="Autorización de grabación de audio y video">Grabación de audio y video</option>
+          <option value="Autorización de participación de menor de edad">Participación de menor de edad</option>
+          <option value="Autorización de uso de imagen y voz de menor de edad">Imagen y voz de menor de edad</option>
+          <option value="Autorización de publicación de textos o creaciones">Publicación de textos / antología</option>
+          <option value="Autorización de difusión en redes y canales digitales">Difusión en redes y canales digitales</option>
+          <option value="Autorización de salida o actividad presencial">Salida o actividad presencial</option>
+          <option value="Autorización de tratamiento de datos personales">Tratamiento de datos personales</option>
+          <option value="Cesión o licencia de uso no exclusiva de obra">Cesión / licencia no exclusiva de obra</option>
+          <option value="Revocatoria o retiro de autorización previa">Revocatoria de autorización</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Nombre del Participante *</label>
+        <input type="text" id="m1-perm-participante" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">¿Es menor de edad? / Acudiente</label>
+        <input type="text" id="m1-perm-acudiente" placeholder="Nombre y documento del acudiente (si aplica)" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Alcance Autorizado *</label>
+        <input type="text" id="m1-perm-alcance" required placeholder="Ej. Archivo interno, informe del taller, redes oficiales" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Fecha y Vigencia</label>
+        <input type="text" id="m1-perm-vigencia" placeholder="Ej. Desde 2026-12-10 · Ciclo 2026-2027" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Estado del Permiso *</label>
+        <select id="m1-perm-estado" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Vigente">Vigente (Habilita uso según alcance)</option>
+          <option value="Pendiente de firma">Pendiente de firma (Bloquea difusión)</option>
+          <option value="Revocado">Revocado (Bloquea difusión)</option>
+        </select>
+      </div>
+      <div style="grid-column:1/-1;">
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Condiciones, Restricciones o Constancia de Firma</label>
+        <textarea id="m1-perm-notas" rows="2" placeholder="Ej. Sin mostrar rostro en redes públicas; solo texto con seudónimo" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div style="grid-column:1/-1;">
+        <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#8c583a;color:#fff;cursor:pointer;font-weight:600;">Guardar Autorización / Permiso</button>
+      </div>
+    </form>
+
+    <div id="lpt-m1-permisos-list" style="display:grid;gap:12px;"></div>
+  </div>
+</section>
+
+<script>
+(() => {
+  if (window.LptSemillasModulo1) return;
+
+  const STORAGE_KEY = "lpt_semillas_sesiones_permisos_v1";
+  let draftAsistencia = [];
+
+  const defaultData = () => ({
+    sesiones: [],
+    permisos: [],
+    updatedAt: new Date().toISOString()
+  });
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultData();
+      const parsed = JSON.parse(raw);
+      return {
+        sesiones: Array.isArray(parsed.sesiones) ? parsed.sesiones : [],
+        permisos: Array.isArray(parsed.permisos) ? parsed.permisos : [],
+        updatedAt: parsed.updatedAt || new Date().toISOString()
+      };
+    } catch {
+      return defaultData();
+    }
+  }
+
+  let state = loadData();
+
+  function saveData(msg = "Guardado local automático en navegador") {
+    state.updatedAt = new Date().toISOString();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const statusEl = document.getElementById("lpt-m1-status");
+    if (statusEl) {
+      const hora = new Date().toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      statusEl.textContent = `${msg} · ${hora}`;
+    }
+  }
+
+  function escapeHtml(str = "") {
+    return String(str).replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  function renderDraftAsistencia() {
+    const ul = document.getElementById("m1-draft-asistencia-list");
+    if (!ul) return;
+    if (!draftAsistencia.length) {
+      ul.innerHTML = '<li style="color:#6b726d;">Sin asistentes agregados aún para esta sesión.</li>';
+      return;
+    }
+    ul.innerHTML = draftAsistencia.map((a, idx) => `
+      <li style="margin-bottom:4px;">
+        <strong>${escapeHtml(a.nombre)}</strong> — <span>${escapeHtml(a.estado)}</span>
+        ${a.obs ? `<em>(${escapeHtml(a.obs)})</em>` : ""}
+        <button type="button" data-remove-asistente="${idx}" style="margin-left:8px;border:none;background:transparent;color:#9b2c2c;cursor:pointer;font-size:.82rem;">[Quitar]</button>
+      </li>
+    `).join("");
+  }
+
+  function renderSesiones() {
+    const container = document.getElementById("lpt-m1-sesiones-list");
+    if (!container) return;
+    if (!state.sesiones.length) {
+      container.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay sesiones registradas en este bloque.</p>';
+      return;
+    }
+    container.innerHTML = state.sesiones.map((s) => {
+      const presentes = (s.asistencia || []).filter((x) => x.estado === "Asistió" || x.estado === "Tardanza").length;
+      const total = (s.asistencia || []).length;
+      const listaHtml = (s.asistencia || []).map((a) =>
+        `<li>${escapeHtml(a.nombre)} — <strong>${escapeHtml(a.estado)}</strong>${a.obs ? ` (${escapeHtml(a.obs)})` : ""}</li>`
+      ).join("");
+
+      return `
+        <article style="border:1px solid #dfd6c7;border-radius:10px;padding:14px;background:#fff;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-bottom:1px solid #f0ebe1;padding-bottom:8px;margin-bottom:8px;">
+            <div>
+              <strong style="color:#1d3b2b;">Sesión ${escapeHtml(s.num)}: ${escapeHtml(s.titulo)}</strong>
+              <div style="font-size:.85rem;color:#556159;">Taller: ${escapeHtml(s.taller)} · Fecha: ${escapeHtml(s.fecha)} · ${escapeHtml(s.duracion || "Duración no indicada")}</div>
+            </div>
+            <span style="background:#eef4f0;color:#1d3b2b;padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:600;">
+              Asistencia: ${presentes}/${total}
+            </span>
+          </div>
+          <p style="margin:4px 0;font-size:.9rem;"><strong>Objetivo:</strong> ${escapeHtml(s.objetivo)}</p>
+          ${s.consigna ? `<p style="margin:4px 0;font-size:.9rem;"><strong>Consigna / Lectura:</strong> ${escapeHtml(s.consigna)}</p>` : ""}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:8px 0;font-size:.85rem;background:#faf7f2;padding:10px;border-radius:8px;">
+            <div><strong>Inicio:</strong><br>${escapeHtml(s.inicio || "—")}</div>
+            <div><strong>Desarrollo:</strong><br>${escapeHtml(s.desarrollo || "—")}</div>
+            <div><strong>Práctica:</strong><br>${escapeHtml(s.practica || "—")}</div>
+            <div><strong>Cierre:</strong><br>${escapeHtml(s.cierre || "—")}</div>
+          </div>
+          ${s.materiales ? `<p style="margin:4px 0;font-size:.86rem;"><strong>Materiales:</strong> ${escapeHtml(s.materiales)}</p>` : ""}
+          ${s.notas ? `<p style="margin:4px 0;font-size:.86rem;"><strong>Ajustes / Protección / Cierre:</strong> ${escapeHtml(s.notas)}</p>` : ""}
+          ${listaHtml ? `<div style="margin-top:8px;font-size:.86rem;"><strong>Asistencia detallada:</strong><ul style="margin:4px 0 0;padding-left:18px;">${listaHtml}</ul></div>` : ""}
+        </article>
+      `;
+    }).join("");
+  }
+
+  function renderPermisos() {
+    const container = document.getElementById("lpt-m1-permisos-list");
+    if (!container) return;
+    if (!state.permisos.length) {
+      container.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay permisos o autorizaciones registradas en este bloque.</p>';
+      return;
+    }
+    container.innerHTML = state.permisos.map((p) => {
+      const habilitado = p.estado === "Vigente";
+      const badgeBg = habilitado ? "#e6f4ea" : "#fde8e8";
+      const badgeColor = habilitado ? "#137333" : "#b3261e";
+      const reglaDifusion = habilitado
+        ? `Difusión habilitada dentro del alcance: ${escapeHtml(p.alcance)}`
+        : "Difusión bloqueada automáticamente (permiso no vigente o revocado)";
+
+      return `
+        <article style="border:1px solid #dfd6c7;border-radius:10px;padding:14px;background:#fff;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="color:#1d3b2b;">${escapeHtml(p.tipo)} — ${escapeHtml(p.participante)}</strong>
+            <span style="background:${badgeBg};color:${badgeColor};padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:700;">
+              ${escapeHtml(p.estado)}
+            </span>
+          </div>
+          <p style="margin:6px 0 2px;font-size:.88rem;font-weight:600;color:${badgeColor};">${reglaDifusion}</p>
+          ${p.acudiente ? `<p style="margin:2px 0;font-size:.86rem;"><strong>Acudiente / Menor:</strong> ${escapeHtml(p.acudiente)}</p>` : ""}
+          <p style="margin:2px 0;font-size:.86rem;"><strong>Alcance:</strong> ${escapeHtml(p.alcance)} · <strong>Vigencia:</strong> ${escapeHtml(p.vigencia || "No especificada")}</p>
+          ${p.notas ? `<p style="margin:4px 0 0;font-size:.86rem;color:#4f5d54;"><strong>Condiciones / Firma:</strong> ${escapeHtml(p.notas)}</p>` : ""}
+        </article>
+      `;
+    }).join("");
+  }
+
+  document.querySelectorAll(".lpt-m1-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.getAttribute("data-lpt-tab");
+      document.getElementById("lpt-m1-view-sesiones").style.display = tab === "sesiones" ? "block" : "none";
+      document.getElementById("lpt-m1-view-permisos").style.display = tab === "permisos" ? "block" : "none";
+      document.querySelectorAll(".lpt-m1-tab").forEach((b) => {
+        const active = b.getAttribute("data-lpt-tab") === tab;
+        b.style.background = active ? "#1d3b2b" : "#faf7f2";
+        b.style.color = active ? "#fff" : "#1d3b2b";
+      });
+    });
+  });
+
+  document.getElementById("m1-add-asistente").addEventListener("click", () => {
+    const nombreInput = document.getElementById("m1-asistente-nombre");
+    const estadoInput = document.getElementById("m1-asistente-estado");
+    const obsInput = document.getElementById("m1-asistente-obs");
+    const nombre = (nombreInput.value || "").trim();
+    if (!nombre) return;
+    draftAsistencia.push({
+      nombre,
+      estado: estadoInput.value,
+      obs: (obsInput.value || "").trim()
+    });
+    nombreInput.value = "";
+    obsInput.value = "";
+    nombreInput.focus();
+    renderDraftAsistencia();
+  });
+
+  document.getElementById("m1-draft-asistencia-list").addEventListener("click", (e) => {
+    const idx = e.target.getAttribute("data-remove-asistente");
+    if (idx === null) return;
+    draftAsistencia.splice(Number(idx), 1);
+    renderDraftAsistencia();
+  });
+
+  document.getElementById("lpt-m1-session-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nuevaSesion = {
+      id: "ses_" + Date.now(),
+      taller: document.getElementById("m1-taller").value.trim(),
+      num: Number(document.getElementById("m1-num-sesion").value) || 1,
+      titulo: document.getElementById("m1-titulo-sesion").value.trim(),
+      fecha: document.getElementById("m1-fecha").value,
+      duracion: document.getElementById("m1-duracion").value.trim(),
+      objetivo: document.getElementById("m1-objetivo").value.trim(),
+      consigna: document.getElementById("m1-consigna").value.trim(),
+      inicio: document.getElementById("m1-mom-inicio").value.trim(),
+      desarrollo: document.getElementById("m1-mom-desarrollo").value.trim(),
+      practica: document.getElementById("m1-mom-practica").value.trim(),
+      cierre: document.getElementById("m1-mom-cierre").value.trim(),
+      materiales: document.getElementById("m1-materiales").value.trim(),
+      notas: document.getElementById("m1-notas").value.trim(),
+      asistencia: [...draftAsistencia],
+      createdAt: new Date().toISOString()
+    };
+    state.sesiones.unshift(nuevaSesion);
+    draftAsistencia = [];
+    e.target.reset();
+    document.getElementById("m1-num-sesion").value = String(nuevaSesion.num + 1);
+    renderDraftAsistencia();
+    renderSesiones();
+    saveData("Sesión y asistencia guardadas");
+  });
+
+  document.getElementById("m1-clear-session").addEventListener("click", () => {
+    document.getElementById("lpt-m1-session-form").reset();
+    draftAsistencia = [];
+    renderDraftAsistencia();
+  });
+
+  document.getElementById("lpt-m1-permiso-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nuevoPermiso = {
+      id: "perm_" + Date.now(),
+      tipo: document.getElementById("m1-perm-tipo").value,
+      participante: document.getElementById("m1-perm-participante").value.trim(),
+      acudiente: document.getElementById("m1-perm-acudiente").value.trim(),
+      alcance: document.getElementById("m1-perm-alcance").value.trim(),
+      vigencia: document.getElementById("m1-perm-vigencia").value.trim(),
+      estado: document.getElementById("m1-perm-estado").value,
+      notas: document.getElementById("m1-perm-notas").value.trim(),
+      createdAt: new Date().toISOString()
+    };
+    state.permisos.unshift(nuevoPermiso);
+    e.target.reset();
+    renderPermisos();
+    saveData("Permiso o autorización guardado");
+  });
+
+  document.getElementById("lpt-m1-export-json").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `semillas-sesiones-permisos-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("lpt-m1-print").addEventListener("click", () => {
+    window.print();
+  });
+
+  window.LptSemillasModulo1 = {
+    getState: () => JSON.parse(JSON.stringify(state)),
+    storageKey: STORAGE_KEY
+  };
+
+  renderDraftAsistencia();
+  renderSesiones();
+  renderPermisos();
+})();
+</script>
+  <!-- =====================================================================
+     PARTE 2 (ADITIVA): CATÁLOGO DE FORMATOS Y DILIGENCIAMIENTO
+     Espacio aislado: window.LptSemillasModulo2 (no altera lógica previa)
+     ===================================================================== -->
+<section id="lpt-m2-panel" aria-label="Catálogo completo de formatos" style="margin:24px auto;max-width:1120px;padding:20px;border-radius:14px;background:#fffdf9;color:#1f2924;border:1px solid #dfd6c7;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.06);">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e7dfd1;padding-bottom:14px;margin-bottom:18px;">
+    <div>
+      <h2 style="margin:0;font-size:1.25rem;color:#1d3b2b;">Semillas de Palabras · Centro de Formatos (Parte 2)</h2>
+      <p id="lpt-m2-status" style="margin:4px 0 0;font-size:.88rem;color:#4f5d54;">146 formatos cargados · Guardado local automático</p>
+    </div>
+    <button type="button" id="lpt-m2-export-json" style="padding:8px 14px;border-radius:8px;border:1px solid #8c583a;background:#fff;color:#8c583a;cursor:pointer;font-weight:600;">Exportar Formatos Diligenciados (JSON)</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;">
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Categoría</label>
+      <select id="m2-cat-filter" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+        <option value="ALL">Todas las categorías (146)</option>
+        <option value="Literarios">Literarios (20)</option>
+        <option value="Escritura creativa">Escritura creativa (25)</option>
+        <option value="Académicos">Académicos (25)</option>
+        <option value="Personales">Personales (17)</option>
+        <option value="Administrativos">Administrativos (28)</option>
+        <option value="Permisos y autorizaciones">Permisos y autorizaciones (16)</option>
+      </select>
+    </div>
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Buscar formato</label>
+      <input type="text" id="m2-search" placeholder="Ej. reseña, asistencia, fotografía, acta..." style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+    </div>
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Seleccionar formato para rellenar *</label>
+      <select id="m2-format-select" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></select>
+    </div>
+  </div>
+
+  <form id="lpt-m2-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Título / Referencia del Registro *</label>
+      <input type="text" id="m2-doc-titulo" required placeholder="Ej. Acta sesión 3 o Reseña El libro de los abrazos" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+    </div>
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Responsable / Autor / Participante</label>
+      <input type="text" id="m2-doc-autor" placeholder="Nombre o rol" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+    </div>
+    <div>
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Fecha</label>
+      <input type="date" id="m2-doc-fecha" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+    </div>
+    <div style="grid-column:1/-1;">
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Síntesis / Datos Clave / Alcance</label>
+      <input type="text" id="m2-doc-resumen" placeholder="Resumen breve, obra/taller asociado o alcance del formato" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+    </div>
+    <div style="grid-column:1/-1;">
+      <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Contenido Desarrollado *</label>
+      <textarea id="m2-doc-cuerpo" rows="5" required placeholder="Escribe aquí el desarrollo completo del formato seleccionado..." style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+    </div>
+    <div style="grid-column:1/-1;">
+      <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">Guardar Formato Diligenciado</button>
+    </div>
+  </form>
+
+  <div id="lpt-m2-saved-list" style="display:grid;gap:12px;"></div>
+</section>
+
+<script>
+(() => {
+  if (window.LptSemillasModulo2) return;
+
+  const STORAGE_KEY = "lpt_semillas_formatos_v1";
+
+  const CATALOGO_FORMATOS = [
+    // Literarios (20)
+    ...["Reseña literaria crítica", "Comentario de texto (análisis estilístico y temático)", "Ficha de lectura comentada", "Mapa de personajes y relaciones", "Línea de tiempo narrativa", "Análisis de narrador, punto de vista y voz", "Análisis de estructura, trama y conflicto", "Análisis de espacio, atmósfera y cronotopo", "Ficha de motivos, símbolos y leitmotivs", "Comparativa obra–adaptación (cine, teatro, cómic o serie)", "Lectura intertextual y diálogos entre obras", "Cuaderno de citas y glosario literario", "Perfil de autor y contexto histórico-cultural", "Bitácora de lectura club / círculo literario", "Guía de discusión para tertulia o club de lectura", "Informe de lectura editorial / concepto de obra", "Ficha de análisis poético (métrica, rima, ritmo e imágenes)", "Ficha de análisis dramático (actos, escenas, acotaciones y subtexto)", "Ficha de cuento o microrrelato (tensión, giro y cierre)", "Diario de relectura y evolución interpretativa"].map((nombre, i) => ({ id: `lit_${i+1}`, categoria: "Literarios", nombre })),
+
+    // Escritura creativa (25)
+    ...["Ficha de idea / premisa narrativa", "Sinopsis corta (logline / pitch)", "Sinopsis argumental extendida", "Escaleta / plan de escenas", "Ficha detallada de personaje (arco, deseos, miedos y voz)", "Biblia de mundo / ambientación", "Borrador de cuento o relato breve", "Borrador de microrrelato / microficción", "Borrador de novela / capítulo en proceso", "Poema / cuaderno de versos", "Monólogo o escena dramática", "Guion corto / escena audiovisual", "Crónica literaria o ensayo lírico", "Carta ficticia / epístola literaria", "Diario de personaje", "Reescritura / variación desde otro punto de vista", "Ejercicio de consigna o disparador creativo", "Banco de imágenes, metáforas y diálogos", "Registro de bloqueos, hallazgos y revisiones", "Lista de chequeo de corrección de estilo (primera a última pasada)", "Ficha de título, epígrafe y dedicatoria", "Propuesta de antología o compilación temática", "Ficha de pieza para publicación en revista o fanzine", "Bitácora de taller de creación literaria", "Notas de cierre y siguiente borrador"].map((nombre, i) => ({ id: `cre_${i+1}`, categoria: "Escritura creativa", nombre })),
+
+    // Académicos (25)
+    ...["Ficha bibliográfica / referencia documental", "Ficha de resumen analítico", "Ficha de paráfrasis y cita contextualizada", "Estado de la cuestión / revisión bibliográfica", "Planteamiento del problema y pregunta de investigación", "Justificación y objetivos (general y específicos)", "Marco teórico / conceptual", "Diseño metodológico / enfoque de trabajo", "Esquema o índice tentativo de investigación", "Ensayo académico argumentativo", "Ponencia o comunicación para congreso/coloquio", "Resumen (abstract) y palabras clave", "Protocolo o ficha de lectura académica", "Matriz de fuentes y contrastación de posturas", "Diario de campo / observación cualitativa", "Guía o registro de entrevista semiestructurada", "Informe de avance de investigación", "Conclusiones, hallazgos y líneas abiertas", "Rúbrica o pauta de autoevaluación académica", "Ficha de glosario técnico o conceptual", "Ficha de análisis de caso", "Reseña académica de libro o artículo", "Guion de exposición oral o defensa", "Registro de correcciones de tutoría / asesoría", "Bibliografía comentada"].map((nombre, i) => ({ id: `aca_${i+1}`, categoria: "Académicos", nombre })),
+
+    // Personales (17)
+    ...["Entrada de diario personal", "Bitácora emocional y de bienestar", "Registro de propósitos, hábitos y metas", "Carta personal (no enviada / de desahogo / de gratitud)", "Memoria o recuerdo significativo", "Inventario personal de intereses, lecturas y gustos", "Planeador semanal / diario personal", "Bitácora de viaje o recorrido cotidiano", "Registro de aprendizajes y reflexiones de vida", "Lista de agradecimientos", "Ficha de sueños, intuiciones o reflexiones nocturnas", "Balance de cierre de ciclo / año / etapa", "Carta a mi yo futuro", "Registro de proyectos personales en pausa o en marcha", "Guía de autocuidado y límites personales", "Colección de frases que me acompañan", "Bitácora de transformación personal"].map((nombre, i) => ({ id: `per_${i+1}`, categoria: "Personales", nombre })),
+
+    // Administrativos (28)
+    ...["Acta de reunión o sesión", "Convocatoria / citación formal", "Orden del día / agenda de encuentro", "Lista de asistencia y registro de participantes", "Plan de trabajo / cronograma de actividades", "Presupuesto o control de ingresos y egresos", "Recibo o comprobante interno de entrega/pago", "Inventario de recursos, materiales o equipos", "Solicitud formal / oficio administrativo", "Respuesta a solicitud / comunicación oficial", "Informe de gestión / informe de actividades", "Informe mensual o de periodo", "Informe de cierre de proyecto o evento", "Convenio / alianza / acuerdo de colaboración (borrador)", "Términos de referencia o ficha de actividad/taller", "Registro de incidencias, novedades o riesgos", "Ficha de inscripción o matrícula", "Ficha de evaluación o encuesta de satisfacción", "Constancia de participación o asistencia", "Certificado de taller, curso o proceso formativo", "Carta de aval, respaldo o recomendación institucional", "Bitácora de compras o adquisiciones", "Registro de envíos, despachos o entregas", "Checklist de logística y montaje de evento", "Directorio de contactos / aliados / proveedores", "Política o reglamento interno de convivencia/participación", "Registro de versiones y cambios documentales", "Carpeta / expediente de seguimiento administrativo"].map((nombre, i) => ({ id: `adm_${i+1}`, categoria: "Administrativos", nombre })),
+
+    // Permisos y autorizaciones (16)
+    ...["Autorización general de participación en actividades/talleres", "Autorización de uso de imagen y fotografía", "Autorización de grabación de audio y video", "Autorización de publicación de textos o creaciones literarias", "Autorización de publicación en redes sociales y canales digitales", "Autorización de publicación en antología, libro o revista impresa/digital", "Autorización de participación de menor de edad (firmada por padre/madre/acudiente)", "Autorización de uso de imagen y voz de menor de edad", "Autorización de publicación de obras de menor de edad", "Autorización de salida / desplazamiento / actividad presencial", "Autorización de tratamiento de datos personales (habeas data)", "Autorización de cesión o licencia de uso no exclusiva de obra", "Revocatoria o retiro de autorización previa", "Consentimiento informado para entrevista, testimonio o registro audiovisual", "Autorización de uso de material con fines educativos y de archivo", "Constancia de verificación de permisos y alcance autorizado"].map((nombre, i) => ({ id: `prm_${i+1}`, categoria: "Permisos y autorizaciones", nombre }))
+  ];
+
+  function loadSaved() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return Array.isArray(parsed.registros) ? parsed.registros : [];
+    } catch {
+      return [];
+    }
+  }
+
+  let registros = loadSaved();
+
+  function saveRegistros(msg = "Formato guardado localmente") {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ registros, updatedAt: new Date().toISOString() }));
+    const el = document.getElementById("lpt-m2-status");
+    if (el) el.textContent = `${msg} · Total guardados: ${registros.length}`;
+  }
+
+  function esc(s = "") {
+    return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  function populateFormatSelect() {
+    const cat = document.getElementById("m2-cat-filter").value;
+    const q = (document.getElementById("m2-search").value || "").trim().toLowerCase();
+    const sel = document.getElementById("m2-format-select");
+
+    const filtered = CATALOGO_FORMATOS.filter((f) => {
+      const matchCat = cat === "ALL" || f.categoria === cat;
+      const matchQ = !q || f.nombre.toLowerCase().includes(q) || f.categoria.toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+
+    sel.innerHTML = filtered.map((f) => `<option value="${esc(f.id)}">[${esc(f.categoria)}] ${esc(f.nombre)}</option>`).join("");
+  }
+
+  function renderSaved() {
+    const box = document.getElementById("lpt-m2-saved-list");
+    if (!registros.length) {
+      box.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay formatos diligenciados guardados en este bloque.</p>';
+      return;
+    }
+    box.innerHTML = registros.map((r) => `
+      <article style="border:1px solid #dfd6c7;border-radius:10px;padding:14px;background:#fff;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+          <strong style="color:#1d3b2b;">${esc(r.titulo)}</strong>
+          <span style="background:#faf7f2;border:1px solid #dfd6c7;padding:3px 10px;border-radius:999px;font-size:.8rem;">${esc(r.categoria)} · ${esc(r.formatoNombre)}</span>
+        </div>
+        <div style="font-size:.84rem;color:#556159;margin:4px 0;">${r.autor ? `Por: ${esc(r.autor)} · ` : ""}${r.fecha || "Sin fecha"}</div>
+        ${r.resumen ? `<p style="margin:4px 0;font-size:.88rem;"><strong>Síntesis / Alcance:</strong> ${esc(r.resumen)}</p>` : ""}
+        <p style="margin:6px 0 0;font-size:.9rem;white-space:pre-line;">${esc(r.cuerpo)}</p>
+      </article>
+    `).join("");
+  }
+
+  document.getElementById("m2-cat-filter").addEventListener("change", populateFormatSelect);
+  document.getElementById("m2-search").addEventListener("input", populateFormatSelect);
+
+  document.getElementById("lpt-m2-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const selId = document.getElementById("m2-format-select").value;
+    const fmt = CATALOGO_FORMATOS.find((x) => x.id === selId) || { categoria: "General", nombre: "Formato" };
+    const item = {
+      id: "fmt_" + Date.now(),
+      formatoId: fmt.id,
+      formatoNombre: fmt.nombre,
+      categoria: fmt.categoria,
+      titulo: document.getElementById("m2-doc-titulo").value.trim(),
+      autor: document.getElementById("m2-doc-autor").value.trim(),
+      fecha: document.getElementById("m2-doc-fecha").value,
+      resumen: document.getElementById("m2-doc-resumen").value.trim(),
+      cuerpo: document.getElementById("m2-doc-cuerpo").value.trim(),
+      createdAt: new Date().toISOString()
+    };
+    registros.unshift(item);
+    e.target.reset();
+    populateFormatSelect();
+    renderSaved();
+    saveRegistros("Formato diligenciado guardado");
+  });
+
+  document.getElementById("lpt-m2-export-json").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ registros, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `semillas-formatos-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  window.LptSemillasModulo2 = {
+    catalogCount: CATALOGO_FORMATOS.length,
+    getRegistros: () => JSON.parse(JSON.stringify(registros)),
+    storageKey: STORAGE_KEY
+  };
+
+  populateFormatSelect();
+  renderSaved();
+})();
+</script>
+  <!-- =====================================================================
+     PARCHE 3 (ADITIVO): EXPEDIENTE, PARTICIPANTES, CERTIFICADOS Y BUSCADOR
+     Espacio aislado: window.LptSemillasModulo3 (no altera lógica previa)
+     ===================================================================== -->
+<section id="lpt-m3-panel" aria-label="Expediente de talleres, participantes, certificados y buscador" style="margin:24px auto;max-width:1120px;padding:20px;border-radius:14px;background:#fffdf9;color:#1f2924;border:1px solid #dfd6c7;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.06);">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e7dfd1;padding-bottom:14px;margin-bottom:18px;">
+    <div>
+      <h2 style="margin:0;font-size:1.25rem;color:#1d3b2b;">Semillas de Palabras · Expediente, Participantes y Certificados (Parche 3)</h2>
+      <p id="lpt-m3-status" style="margin:4px 0 0;font-size:.88rem;color:#4f5d54;">Listo · Guardado local automático en navegador</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button type="button" data-m3-tab="expediente" class="lpt-m3-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">1. Talleres y Expediente</button>
+      <button type="button" data-m3-tab="participantes" class="lpt-m3-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#faf7f2;color:#1d3b2b;cursor:pointer;font-weight:600;">2. Participantes</button>
+      <button type="button" data-m3-tab="certificados" class="lpt-m3-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#faf7f2;color:#1d3b2b;cursor:pointer;font-weight:600;">3. Certificados</button>
+      <button type="button" data-m3-tab="buscador" class="lpt-m3-tab" style="padding:8px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#faf7f2;color:#1d3b2b;cursor:pointer;font-weight:600;">4. Buscador e Informe</button>
+    </div>
+  </div>
+
+  <!-- PESTAÑA 1: TALLERES Y EXPEDIENTE -->
+  <div id="lpt-m3-view-expediente">
+    <form id="lpt-m3-taller-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Nombre del Taller *</label>
+        <input type="text" id="m3-t-nombre" required placeholder="Ej. Exploradores de historias" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Grupo / Rango de Edad</label>
+        <input type="text" id="m3-t-grupo" placeholder="Ej. 10 a 13 años · Comuna 8" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Lugar / Modalidad</label>
+        <input type="text" id="m3-t-lugar" placeholder="Ej. Villa Hermosa / Presencial" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Estado</label>
+        <select id="m3-t-estado" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Activo">Activo</option>
+          <option value="En planificación">En planificación</option>
+          <option value="Finalizado">Finalizado</option>
+        </select>
+      </div>
+      <div style="grid-column:1/-1;">
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Seguimiento / Propósito General</label>
+        <textarea id="m3-t-notas" rows="2" placeholder="Objetivo general, acuerdos o notas de seguimiento del expediente" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div style="grid-column:1/-1;">
+        <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">Crear Expediente de Taller</button>
+      </div>
+    </form>
+    <div id="lpt-m3-talleres-list" style="display:grid;gap:12px;"></div>
+  </div>
+
+  <!-- PESTAÑA 2: PARTICIPANTES -->
+  <div id="lpt-m3-view-participantes" style="display:none;">
+    <form id="lpt-m3-part-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Nombre Completo *</label>
+        <input type="text" id="m3-p-nombre" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Edad / Grupo</label>
+        <input type="text" id="m3-p-edad" placeholder="Ej. 11 años · Exploradores" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Condición Etaria</label>
+        <select id="m3-p-menor" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Menor de edad">Menor de edad (requiere acudiente)</option>
+          <option value="Mayor de edad">Mayor de edad</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Acudiente / Contacto</label>
+        <input type="text" id="m3-p-acudiente" placeholder="Nombre y teléfono/correo" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Sesiones Asistidas</label>
+        <input type="number" id="m3-p-asistencias" min="0" value="0" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Estado de Permisos</label>
+        <select id="m3-p-permiso" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Permisos vigentes">Permisos vigentes</option>
+          <option value="Permiso parcial / restringido">Permiso parcial / restringido</option>
+          <option value="Sin permiso vigente">Sin permiso vigente</option>
+        </select>
+      </div>
+      <div style="grid-column:1/-1;">
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Producciones / Observaciones de Cuidado</label>
+        <textarea id="m3-p-notas" rows="2" placeholder="Textos creados, apoyos o notas de protección de menores" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;"></textarea>
+      </div>
+      <div style="grid-column:1/-1;">
+        <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#1d3b2b;color:#fff;cursor:pointer;font-weight:600;">Guardar Participante</button>
+      </div>
+    </form>
+    <div id="lpt-m3-part-list" style="display:grid;gap:12px;"></div>
+  </div>
+
+  <!-- PESTAÑA 3: CERTIFICADOS -->
+  <div id="lpt-m3-view-certificados" style="display:none;">
+    <form id="lpt-m3-cert-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;background:#faf7f2;padding:16px;border-radius:10px;border:1px solid #e7dfd1;margin-bottom:18px;">
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Nombre del Participante *</label>
+        <input type="text" id="m3-c-nombre" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Taller o Proceso Formativo *</label>
+        <input type="text" id="m3-c-taller" required style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Sesiones Asistidas / Requeridas</label>
+        <input type="text" id="m3-c-req" placeholder="Ej. 6 de 6 sesiones" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Validación de Requisitos *</label>
+        <select id="m3-c-valido" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+          <option value="Cumple requisitos">Cumple requisitos</option>
+          <option value="Requisitos pendientes">Requisitos pendientes (genera borrador/aviso)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Fecha de Emisión</label>
+        <input type="date" id="m3-c-fecha" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div>
+        <label style="display:block;font-size:.82rem;font-weight:600;margin-bottom:4px;">Firma / Responsable</label>
+        <input type="text" id="m3-c-firma" placeholder="Letras Para Todos / Semillas de Palabras" style="width:100%;padding:8px;border:1px solid #cbbda7;border-radius:6px;background:#fff;">
+      </div>
+      <div style="grid-column:1/-1;">
+        <button type="submit" style="padding:10px 18px;border-radius:8px;border:none;background:#8c583a;color:#fff;cursor:pointer;font-weight:600;">Emitir Certificado</button>
+      </div>
+    </form>
+    <div id="lpt-m3-cert-list" style="display:grid;gap:12px;"></div>
+  </div>
+
+  <!-- PESTAÑA 4: BUSCADOR E INFORME -->
+  <div id="lpt-m3-view-buscador" style="display:none;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px;" id="lpt-m3-kpis"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <input type="text" id="m3-global-q" placeholder="Buscar por taller, participante, permiso, formato o nota..." style="flex:1;min-width:240px;padding:9px 12px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">
+      <button type="button" id="m3-export-all-json" style="padding:9px 14px;border-radius:8px;border:1px solid #1d3b2b;background:#eef4f0;color:#1d3b2b;cursor:pointer;font-weight:600;">Exportar Consolidado Módulos 1–3 (JSON)</button>
+    </div>
+    <div id="lpt-m3-search-results" style="display:grid;gap:10px;"></div>
+  </div>
+</section>
+
+<script>
+(() => {
+  if (window.LptSemillasModulo3) return;
+
+  const STORAGE_KEY = "lpt_semillas_expediente_v1";
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        talleres: Array.isArray(parsed.talleres) ? parsed.talleres : [],
+        participantes: Array.isArray(parsed.participantes) ? parsed.participantes : [],
+        certificados: Array.isArray(parsed.certificados) ? parsed.certificados : []
+      };
+    } catch {
+      return { talleres: [], participantes: [], certificados: [] };
+    }
+  }
+
+  let state = loadState();
+
+  function saveState(msg = "Guardado local automático en navegador") {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, updatedAt: new Date().toISOString() }));
+    const el = document.getElementById("lpt-m3-status");
+    if (el) el.textContent = `${msg} · Talleres: ${state.talleres.length} · Participantes: ${state.participantes.length} · Certificados: ${state.certificados.length}`;
+  }
+
+  function esc(s = "") {
+    return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  function renderTalleres() {
+    const box = document.getElementById("lpt-m3-talleres-list");
+    if (!box) return;
+    const sesionesM1 = window.LptSemillasModulo1 ? window.LptSemillasModulo1.getState().sesiones : [];
+
+    if (!state.talleres.length) {
+      box.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay expedientes de talleres creados.</p>';
+      return;
+    }
+
+    box.innerHTML = state.talleres.map((t) => {
+      const vinculadas = sesionesM1.filter((s) => (s.taller || "").toLowerCase().includes((t.nombre || "").toLowerCase()));
+      return `
+        <article style="border:1px solid #dfd6c7;border-radius:10px;padding:14px;background:#fff;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+            <div>
+              <strong style="color:#1d3b2b;">${esc(t.nombre)}</strong> <span style="font-size:.8rem;color:#6b726d;">(${esc(t.id)})</span>
+              <div style="font-size:.85rem;color:#556159;">${esc(t.grupo || "Grupo general")} · ${esc(t.lugar || "Modalidad por definir")}</div>
+            </div>
+            <span style="background:#eef4f0;color:#1d3b2b;padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:600;">
+              ${esc(t.estado)} · ${vinculadas.length} sesión(es) en Parte 1
+            </span>
+          </div>
+          ${t.notas ? `<p style="margin:6px 0 0;font-size:.88rem;">${esc(t.notas)}</p>` : ""}
+        </article>
+      `;
+    }).join("");
+  }
+
+  function renderParticipantes() {
+    const box = document.getElementById("lpt-m3-part-list");
+    if (!box) return;
+    if (!state.participantes.length) {
+      box.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay participantes registrados.</p>';
+      return;
+    }
+    box.innerHTML = state.participantes.map((p) => `
+      <article style="border:1px solid #dfd6c7;border-radius:10px;padding:14px;background:#fff;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+          <strong style="color:#1d3b2b;">${esc(p.nombre)}</strong>
+          <span style="background:#faf7f2;border:1px solid #dfd6c7;padding:3px 10px;border-radius:999px;font-size:.8rem;">
+            ${esc(p.menor)} · Asistencias: ${esc(p.asistencias)} · ${esc(p.permiso)}
+          </span>
+        </div>
+        <div style="font-size:.85rem;color:#556159;margin-top:4px;">
+          ${p.edad ? `Edad/Grupo: ${esc(p.edad)} · ` : ""}${p.acudiente ? `Acudiente: ${esc(p.acudiente)}` : ""}
+        </div>
+        ${p.notas ? `<p style="margin:6px 0 0;font-size:.88rem;">${esc(p.notas)}</p>` : ""}
+      </article>
+    `).join("");
+  }
+
+  function renderCertificados() {
+    const box = document.getElementById("lpt-m3-cert-list");
+    if (!box) return;
+    if (!state.certificados.length) {
+      box.innerHTML = '<p style="color:#5a665e;font-size:.92rem;">Aún no hay certificados emitidos.</p>';
+      return;
+    }
+    box.innerHTML = state.certificados.map((c, idx) => {
+      const anulado = c.estado === "Anulado";
+      return `
+        <article style="border:1px solid #dfd6c7;border-radius:10px;padding:16px;background:${anulado ? "#fdf2f2" : "#fff"};">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <strong style="color:#1d3b2b;">Certificado ${esc(c.folio)} — ${esc(c.nombre)}</strong>
+              <div style="font-size:.85rem;color:#556159;">Proceso: ${esc(c.taller)} · ${esc(c.req || "Requisitos registrados")} · Fecha: ${esc(c.fecha || "Sin fecha")}</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span style="padding:4px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:${anulado ? "#fde8e8" : "#e6f4ea"};color:${anulado ? "#b3261e" : "#137333"};">
+                ${esc(c.estado)} (${esc(c.validacion)})
+              </span>
+              ${!anulado ? `<button type="button" data-anular-cert="${idx}" style="padding:5px 10px;border-radius:6px;border:1px solid #b3261e;background:#fff;color:#b3261e;cursor:pointer;font-size:.8rem;">Anular</button>` : ""}
+            </div>
+          </div>
+          <p style="margin:8px 0 0;font-size:.88rem;"><strong>Responsable / Firma:</strong> ${esc(c.firma || "Letras Para Todos · Semillas de Palabras")}</p>
+        </article>
+      `;
+    }).join("");
+  }
+
+  function renderBuscadorEInforme() {
+    const m1 = window.LptSemillasModulo1 ? window.LptSemillasModulo1.getState() : { sesiones: [], permisos: [] };
+    const m2 = window.LptSemillasModulo2 ? window.LptSemillasModulo2.getRegistros() : [];
+
+    const kpis = [
+      { label: "Talleres", val: state.talleres.length },
+      { label: "Sesiones (P1)", val: m1.sesiones.length },
+      { label: "Permisos (P1)", val: m1.permisos.length },
+      { label: "Formatos (P2)", val: m2.length },
+      { label: "Participantes", val: state.participantes.length },
+      { label: "Certificados", val: state.certificados.filter((c) => c.estado !== "Anulado").length }
+    ];
+
+    document.getElementById("lpt-m3-kpis").innerHTML = kpis.map((k) => `
+      <div style="background:#faf7f2;border:1px solid #e7dfd1;border-radius:8px;padding:10px;text-align:center;">
+        <div style="font-size:1.25rem;font-weight:700;color:#1d3b2b;">${k.val}</div>
+        <div style="font-size:.78rem;color:#556159;">${esc(k.label)}</div>
+      </div>
+    `).join("");
+
+    const q = (document.getElementById("m3-global-q").value || "").trim().toLowerCase();
+    const items = [
+      ...state.talleres.map((t) => ({ mod: "Taller", titulo: t.nombre, sub: `${t.grupo || ""} · ${t.estado}`, txt: t.notas || "" })),
+      ...m1.sesiones.map((s) => ({ mod: "Sesión", titulo: `S${s.num}: ${s.titulo}`, sub: `${s.taller} · ${s.fecha}`, txt: s.objetivo || "" })),
+      ...m1.permisos.map((p) => ({ mod: "Permiso", titulo: `${p.tipo} (${p.participante})`, sub: `${p.estado} · ${p.alcance}`, txt: p.notas || "" })),
+      ...m2.map((r) => ({ mod: "Formato", titulo: r.titulo, sub: `${r.categoria} · ${r.formatoNombre}`, txt: r.cuerpo || "" })),
+      ...state.participantes.map((p) => ({ mod: "Participante", titulo: p.nombre, sub: `${p.menor} · ${p.permiso}`, txt: p.notas || "" })),
+      ...state.certificados.map((c) => ({ mod: "Certificado", titulo: `${c.folio} — ${c.nombre}`, sub: `${c.taller} · ${c.estado}`, txt: c.req || "" }))
+    ];
+
+    const filtered = !q ? items.slice(0, 15) : items.filter((it) =>
+      `${it.mod} ${it.titulo} ${it.sub} ${it.txt}`.toLowerCase().includes(q)
+    );
+
+    const resBox = document.getElementById("lpt-m3-search-results");
+    if (!filtered.length) {
+      resBox.innerHTML = '<p style="color:#5a665e;font-size:.9rem;">No se encontraron coincidencias.</p>';
+      return;
+    }
+    resBox.innerHTML = filtered.map((it) => `
+      <div style="border:1px solid #e7dfd1;border-radius:8px;padding:10px 12px;background:#fff;">
+        <strong style="color:#1d3b2b;">[${esc(it.mod)}] ${esc(it.titulo)}</strong>
+        <div style="font-size:.82rem;color:#556159;">${esc(it.sub)}</div>
+      </div>
+    `).join("");
+  }
+
+  document.querySelectorAll(".lpt-m3-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.getAttribute("data-m3-tab");
+      ["expediente", "participantes", "certificados", "buscador"].forEach((name) => {
+        document.getElementById(`lpt-m3-view-${name}`).style.display = name === tab ? "block" : "none";
+      });
+      document.querySelectorAll(".lpt-m3-tab").forEach((b) => {
+        const active = b.getAttribute("data-m3-tab") === tab;
+        b.style.background = active ? "#1d3b2b" : "#faf7f2";
+        b.style.color = active ? "#fff" : "#1d3b2b";
+      });
+      if (tab === "buscador") renderBuscadorEInforme();
+      if (tab === "expediente") renderTalleres();
+    });
+  });
+
+  document.getElementById("lpt-m3-taller-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.talleres.unshift({
+      id: "EXP-" + String(Date.now()).slice(-6),
+      nombre: document.getElementById("m3-t-nombre").value.trim(),
+      grupo: document.getElementById("m3-t-grupo").value.trim(),
+      lugar: document.getElementById("m3-t-lugar").value.trim(),
+      estado: document.getElementById("m3-t-estado").value,
+      notas: document.getElementById("m3-t-notas").value.trim()
+    });
+    e.target.reset();
+    renderTalleres();
+    saveState("Expediente de taller guardado");
+  });
+
+  document.getElementById("lpt-m3-part-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.participantes.unshift({
+      id: "PAR-" + String(Date.now()).slice(-6),
+      nombre: document.getElementById("m3-p-nombre").value.trim(),
+      edad: document.getElementById("m3-p-edad").value.trim(),
+      menor: document.getElementById("m3-p-menor").value,
+      acudiente: document.getElementById("m3-p-acudiente").value.trim(),
+      asistencias: Number(document.getElementById("m3-p-asistencias").value) || 0,
+      permiso: document.getElementById("m3-p-permiso").value,
+      notas: document.getElementById("m3-p-notas").value.trim()
+    });
+    e.target.reset();
+    renderParticipantes();
+    saveState("Participante guardado");
+  });
+
+  document.getElementById("lpt-m3-cert-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.certificados.unshift({
+      folio: "LPT-CERT-" + String(Date.now()).slice(-6),
+      nombre: document.getElementById("m3-c-nombre").value.trim(),
+      taller: document.getElementById("m3-c-taller").value.trim(),
+      req: document.getElementById("m3-c-req").value.trim(),
+      validacion: document.getElementById("m3-c-valido").value,
+      fecha: document.getElementById("m3-c-fecha").value,
+      firma: document.getElementById("m3-c-firma").value.trim(),
+      estado: "Emitido"
+    });
+    e.target.reset();
+    renderCertificados();
+    saveState("Certificado emitido");
+  });
+
+  document.getElementById("lpt-m3-cert-list").addEventListener("click", (e) => {
+    const idx = e.target.getAttribute("data-anular-cert");
+    if (idx === null) return;
+    if (state.certificados[Number(idx)]) {
+      state.certificados[Number(idx)].estado = "Anulado";
+      renderCertificados();
+      saveState("Certificado anulado (historial conservado)");
+    }
+  });
+
+  document.getElementById("m3-global-q").addEventListener("input", renderBuscadorEInforme);
+
+  document.getElementById("m3-export-all-json").addEventListener("click", () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      modulo1: window.LptSemillasModulo1 ? window.LptSemillasModulo1.getState() : null,
+      modulo2: window.LptSemillasModulo2 ? window.LptSemillasModulo2.getRegistros() : null,
+      modulo3: state
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `semillas-consolidado-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  window.LptSemillasModulo3 = {
+    getState: () => JSON.parse(JSON.stringify(state)),
+    storageKey: STORAGE_KEY
+  };
+
+  renderTalleres();
+  renderParticipantes();
+  renderCertificados();
+  saveState("Listo · Guardado local automático en navegador");
+})();
+</script>
+  <!-- =====================================================================
+     PARCHE 4 (ADITIVO): BOTÓN FLOTANTE CON LOGO Y PUENTE BITÁCORA/FIREBASE
+     Espacio aislado: window.LptSemillasModulo4 (no altera lógica previa)
+     ===================================================================== -->
+<div id="lpt-m4-float-wrap" style="position:fixed;right:20px;bottom:20px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-family:system-ui,-apple-system,sans-serif;">
+  <div id="lpt-m4-menu" style="display:none;background:#fffdf9;color:#1f2924;border:1px solid #dfd6c7;border-radius:12px;padding:12px;width:270px;box-shadow:0 10px 30px rgba(0,0,0,.18);">
+    <div style="font-weight:700;font-size:.92rem;color:#1d3b2b;margin-bottom:4px;">Letras Para Todos · Acceso Rápido</div>
+    <div id="lpt-m4-bridge-status" style="font-size:.78rem;color:#556159;margin-bottom:10px;">Modo local activo · Puente listo para Firebase/Bitácora</div>
+    <div style="display:grid;gap:6px;">
+      <button type="button" id="m4-ir-panel" style="padding:7px 10px;border-radius:8px;border:1px solid #1d3b2b;background:#1d3b2b;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;text-align:left;">Ir al panel en página</button>
+      <button type="button" id="m4-abrir-ventana" style="padding:7px 10px;border-radius:8px;border:1px solid #8c583a;background:#fff;color:#8c583a;cursor:pointer;font-size:.82rem;font-weight:600;text-align:left;">Abrir vista en ventana emergente</button>
+      <button type="button" id="m4-mover-esquina" style="padding:7px 10px;border-radius:8px;border:1px solid #cbbda7;background:#faf7f2;color:#1f2924;cursor:pointer;font-size:.82rem;text-align:left;">Cambiar esquina del botón</button>
+    </div>
+  </div>
+
+  <button type="button" id="lpt-m4-float-btn" title="Semillas de Palabras · Letras Para Todos" style="width:62px;height:62px;border-radius:50%;border:2px solid #1d3b2b;background:#fffdf9;box-shadow:0 8px 24px rgba(0,0,0,.22);cursor:pointer;padding:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+    <img id="lpt-m4-logo-img" alt="Logo Letras Para Todos" style="width:100%;height:100%;object-fit:contain;display:none;">
+    <span id="lpt-m4-logo-fallback" style="font-weight:800;font-size:.75rem;line-height:1.05;color:#1d3b2b;text-align:center;">LPT<br>SEMILLAS</span>
+  </button>
+</div>
+
+<script>
+(() => {
+  if (window.LptSemillasModulo4) return;
+
+  const BRIDGE_KEY = "lpt_semillas_puente_v1";
+  const corners = [
+    { right: "20px", bottom: "20px", left: "auto", top: "auto", align: "flex-end" },
+    { left: "20px", bottom: "20px", right: "auto", top: "auto", align: "flex-start" },
+    { left: "20px", top: "20px", right: "auto", bottom: "auto", align: "flex-start" },
+    { right: "20px", top: "20px", left: "auto", bottom: "auto", align: "flex-end" }
+  ];
+
+  let puenteState = {
+    cornerIndex: 0,
+    logoDataUrl: "",
+    firebaseReady: false,
+    bitacoraTarget: "MI_BITACORA",
+    lastSyncAt: null
+  };
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(BRIDGE_KEY) || "{}");
+    puenteState = { ...puenteState, ...saved };
+  } catch {}
+
+  function savePuente() {
+    localStorage.setItem(BRIDGE_KEY, JSON.stringify(puenteState));
+  }
+
+  function applyCorner() {
+    const wrap = document.getElementById("lpt-m4-float-wrap");
+    const c = corners[puenteState.cornerIndex % corners.length];
+    if (!wrap || !c) return;
+    wrap.style.right = c.right;
+    wrap.style.bottom = c.bottom;
+    wrap.style.left = c.left;
+    wrap.style.top = c.top;
+    wrap.style.alignItems = c.align;
+  }
+
+  function applyLogo(dataUrl) {
+    const img = document.getElementById("lpt-m4-logo-img");
+    const fb = document.getElementById("lpt-m4-logo-fallback");
+    if (!img || !fb) return;
+    const src = dataUrl || puenteState.logoDataUrl || "";
+    if (src) {
+      img.src = src;
+      img.style.display = "block";
+      fb.style.display = "none";
+    } else {
+      img.style.display = "none";
+      fb.style.display = "block";
+    }
+  }
+
+  document.getElementById("lpt-m4-float-btn").addEventListener("click", () => {
+    const menu = document.getElementById("lpt-m4-menu");
+    menu.style.display = menu.style.display === "none" ? "block" : "none";
+  });
+
+  document.getElementById("m4-ir-panel").addEventListener("click", () => {
+    const target = document.getElementById("lpt-m1-panel") || document.getElementById("lpt-m2-panel") || document.getElementById("lpt-m3-panel");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("lpt-m4-menu").style.display = "none";
+  });
+
+  document.getElementById("m4-abrir-ventana").addEventListener("click", () => {
+    const win = window.open("", "SemillasLetrasParaTodos", "width=1020,height=760,resizable=yes,scrollbars=yes");
+    if (!win) return;
+    const htmlSections = ["lpt-m1-panel", "lpt-m2-panel", "lpt-m3-panel"]
+      .map((id) => document.getElementById(id)?.outerHTML || "")
+      .join("\n");
+    win.document.open();
+    win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Semillas de Palabras · Vista Independiente</title></head><body style="background:#faf7f2;padding:16px;">${htmlSections || "<p>Paneles cargados en página principal.</p>"}</body></html>`);
+    win.document.close();
+    document.getElementById("lpt-m4-menu").style.display = "none";
+  });
+
+  document.getElementById("m4-mover-esquina").addEventListener("click", () => {
+    puenteState.cornerIndex = (puenteState.cornerIndex + 1) % corners.length;
+    applyCorner();
+    savePuente();
+  });
+
+  // Gancho no destructivo para configurar logo o conectar Firebase/Bitácora sin tocar parches 1-3
+  window.LptSemillasModulo4 = {
+    storageKey: BRIDGE_KEY,
+    setLogoDataUrl(url) {
+      puenteState.logoDataUrl = String(url || "");
+      applyLogo(puenteState.logoDataUrl);
+      savePuente();
+    },
+    configureFirebaseBridge(configObj = {}) {
+      puenteState.firebaseReady = Boolean(configObj && configObj.apiKey && configObj.projectId);
+      puenteState.firebaseConfig = puenteState.firebaseReady ? { ...configObj } : null;
+      savePuente();
+      const st = document.getElementById("lpt-m4-bridge-status");
+      if (st) {
+        st.textContent = puenteState.firebaseReady
+          ? `Firebase listo (${configObj.projectId}) · Puente con Bitácora habilitado`
+          : "Modo local activo · Puente listo para Firebase/Bitácora";
+      }
+      return puenteState.firebaseReady;
+    },
+    getSnapshot() {
+      return {
+        puente: { ...puenteState },
+        modulo1: window.LptSemillasModulo1 ? window.LptSemillasModulo1.getState() : null,
+        modulo2: window.LptSemillasModulo2 ? window.LptSemillasModulo2.getRegistros() : null,
+        modulo3: window.LptSemillasModulo3 ? window.LptSemillasModulo3.getState() : null
+      };
+    }
+  };
+
+  applyCorner();
+  applyLogo();
+})();
+</script>
 </body>
 </html>
