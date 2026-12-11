@@ -19474,7 +19474,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
         const w = window.open('', '_blank', 'width=1200,height=820');
         if (!w) return;
         const css = document.getElementById('semillas-de-palabras-patch-css')?.innerHTML || '';
-        w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${spEscape(spState.projectTitle)}</title><script src="https://cdn.tailwindcss.com"></script><style>${css}</style></head><body class="p-4 bg-[#FAF7F2]">${spRenderPlatformHTML()}</body></html>`);
+        w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${spEscape(spState.projectTitle)}</title><script src="https://cdn.tailwindcss.com"><\/script><style>${css}</style></head><body class="p-4 bg-[#FAF7F2]">${spRenderPlatformHTML()}</body></html>`);
         w.document.close();
       },
       createWorkshop(ev) {
