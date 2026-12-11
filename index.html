@@ -18464,5 +18464,1585 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   syncLogosFromExisting();
 })();
 </script>
+  <!-- ============================================================================
+     PARCHE ADITIVO SEMILLAS DE PALABRAS (FASES 3, 4 Y 5)
+     No modifica ni sobrescribe los módulos o datos existentes de MI BITÁCORA.
+     ============================================================================ -->
+<style id="semillas-de-palabras-patch-css">
+  :root {
+    --sp-bosque: #1F3A2E;
+    --sp-bosque-oscuro: #13241C;
+    --sp-oliva: #4A5D4E;
+    --sp-beige: #EFE8DC;
+    --sp-crema: #FAF7F2;
+    --sp-superficie: #FFFDF9;
+    --sp-negro: #0A0A0A;
+    --sp-cobre: #B85D3B;
+    --sp-dorado: #C59B48;
+    --sp-borde: #DFD6C7;
+    --sp-tinta: #2B2D2F;
+  }
+
+  #sp-platform-container {
+    background-color: var(--sp-crema);
+    color: var(--sp-tinta);
+    border: 1px solid var(--sp-borde);
+    border-radius: 1rem;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(20, 38, 30, 0.08);
+  }
+
+  .sp-hero-header {
+    background:
+      linear-gradient(95deg, rgba(10, 18, 14, 0.90) 0%, rgba(31, 58, 46, 0.80) 52%, rgba(10, 18, 14, 0.90) 100%),
+      radial-gradient(circle at 18% 45%, rgba(197, 155, 72, 0.24), transparent 45%),
+      radial-gradient(circle at 86% 50%, rgba(184, 93, 59, 0.26), transparent 45%);
+    color: #FFFDF9;
+    border-bottom: 3px solid var(--sp-dorado);
+  }
+
+  .sp-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.42rem 0.9rem;
+    border: 1px solid var(--sp-borde);
+    background: var(--sp-superficie);
+    color: var(--sp-bosque);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .sp-pill-btn:hover,
+  .sp-pill-btn.active {
+    background: var(--sp-bosque);
+    color: #FFFDF9;
+    border-color: var(--sp-bosque);
+  }
+
+  .sp-stage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 0.65rem;
+  }
+
+  .sp-stage-card {
+    background: var(--sp-superficie);
+    border: 1.5px solid var(--sp-borde);
+    border-radius: 0.8rem;
+    padding: 0.65rem 0.7rem;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .sp-stage-card:hover,
+  .sp-stage-card.is-active {
+    transform: translateY(-2px);
+    border-color: var(--sp-dorado);
+    box-shadow: 0 8px 18px rgba(31, 58, 46, 0.12);
+  }
+
+  .sp-floating-trigger {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.95rem 0.45rem 0.45rem;
+    border-radius: 999px;
+    background: var(--sp-bosque);
+    color: #FFFDF9;
+    border: 2px solid var(--sp-dorado);
+    box-shadow: 0 10px 26px rgba(10, 10, 10, 0.28);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.82rem;
+  }
+
+  .sp-floating-trigger:hover {
+    background: var(--sp-bosque-oscuro);
+    transform: translateY(-2px);
+  }
+
+  #sp-popup-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10, 14, 12, 0.65);
+    padding: 1rem;
+  }
+
+  #sp-popup-modal.is-open {
+    display: flex;
+  }
+
+  .sp-popup-panel {
+    width: min(1240px, 96vw);
+    max-height: 92vh;
+    overflow-y: auto;
+    background: var(--sp-crema);
+    border-radius: 1rem;
+    border: 2px solid var(--sp-dorado);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+
+  @media print {
+    .sp-no-print,
+    #sp-floating-trigger,
+    #sp-popup-modal {
+      display: none !important;
+    }
+  }
+</style>
+
+<!-- BOTÓN FLOTANTE CON LOGO ORIGINAL -->
+<button
+  id="sp-floating-trigger"
+  type="button"
+  class="sp-floating-trigger sp-no-print"
+  onclick="SemillasApp.togglePopup(true)"
+  title="Abrir / Cerrar Semillas de Palabras"
+  aria-label="Abrir Semillas de Palabras"
+>
+  <span id="sp-floating-logo-slot" class="w-9 h-9 rounded-full overflow-hidden border border-amber-300/70 bg-black flex items-center justify-center shrink-0"></span>
+  <span>Semillas de Palabras</span>
+</button>
+
+<!-- VENTANA EMERGENTE AMPLIA DE SEMILLAS DE PALABRAS -->
+<div id="sp-popup-modal" class="sp-no-print" role="dialog" aria-modal="true" aria-label="Ventana Semillas de Palabras">
+  <div class="sp-popup-panel p-3 sm:p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style="border-color: var(--sp-borde);">
+      <div class="flex items-center gap-3">
+        <span id="sp-popup-logo-slot" class="w-11 h-11 rounded-full overflow-hidden border-2 border-amber-500/80 bg-black flex items-center justify-center shrink-0"></span>
+        <div>
+          <div class="font-editorial font-bold text-lg text-[#1F3A2E]">SEMILLAS DE PALABRAS — Ventana de Trabajo</div>
+          <div id="sp-popup-sync-status" class="text-xs text-[#5A5854]">Listo · Sincronización con MI BITÁCORA activa</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="sp-pill-btn" onclick="SemillasApp.openStandaloneView()">Abrir independiente</button>
+        <button type="button" class="sp-pill-btn" onclick="SemillasApp.saveAllNow()">Guardar</button>
+        <button type="button" class="sp-pill-btn" onclick="SemillasApp.printCurrentSection()">Imprimir</button>
+        <button type="button" class="sp-pill-btn" onclick="SemillasApp.exportBundleJSON()">Exportar JSON</button>
+        <button type="button" class="sp-pill-btn" onclick="SemillasApp.togglePopup(false)">Cerrar ✕</button>
+      </div>
+    </div>
+    <div id="sp-popup-body"></div>
+  </div>
+</div>
+
+<script id="semillas-de-palabras-patch-js">
+  (() => {
+    const SP_STORAGE_KEY = 'semillas_de_palabras_state_v1';
+    const SP_BACKUP_KEY = 'semillas_de_palabras_backup_v1';
+
+    const SP_STAGES = [
+      { code: '01', key: 'planeamos', title: 'PLANEAMOS', badge: 'LISTO', badgeType: 'listo', statusText: 'En ejecución', module: 'talleres', hint: 'Definición de objetivos, sesiones, materiales y cronograma del taller.' },
+      { code: '02', key: 'convocamos', title: 'CONVOCAMOS', badge: 'LISTO', badgeType: 'listo', statusText: 'En preparación', module: 'formatos', hint: 'Difusión comunitaria, piezas de invitación y lista de espera.' },
+      { code: '03', key: 'inscribimos', title: 'INSCRIBIMOS', badge: 'PEND.', badgeType: 'pend', statusText: 'En ejecución', module: 'participantes', hint: 'Registro de participantes, datos básicos y seguimiento de cupos.' },
+      { code: '04', key: 'autorizamos', title: 'AUTORIZAMOS', badge: 'PEND.', badgeType: 'pend', statusText: 'En preparación', module: 'permisos', hint: 'Control de autorizaciones, menores/acudientes, fotos, voz y antologías.' },
+      { code: '05', key: 'aprendemos', title: 'APRENDEMOS', badge: 'PEND.', badgeType: 'pend', statusText: 'En preparación', module: 'talleres', hint: 'Desarrollo de sesiones, asistencia, lecturas y ejercicios guiados.' },
+      { code: '06', key: 'creamos', title: 'CREAMOS', badge: 'LISTO', badgeType: 'listo', statusText: 'Pendiente', module: 'formatos', hint: 'Producciones literarias, cuentos, poemas, crónicas y borradores.' },
+      { code: '07', key: 'compartimos', title: 'COMPARTIMOS', badge: 'PEND.', badgeType: 'pend', statusText: 'Pendiente', module: 'certificados', hint: 'Muestra final, lectura comunitaria, antología y certificados.' },
+      { code: '08', key: 'evaluamos', title: 'EVALUAMOS', badge: 'PEND.', badgeType: 'pend', statusText: 'En preparación', module: 'informes', hint: 'Evaluación de procesos, asistencia, avances e informes.' }
+    ];
+
+    const SP_FORMAT_CATALOG = {
+      literarios: [
+        'Diario de lectura', 'Ficha bibliográfica', 'Ficha técnica de obra', 'Ficha de lectura',
+        'Registro de libros leídos', 'Seguimiento de lectura', 'Registro de citas', 'Reflexiones de lectura',
+        'Análisis literario', 'Análisis narratológico', 'Análisis poético', 'Análisis de personajes',
+        'Análisis de contexto histórico', 'Reseña literaria', 'Reseña crítica', 'Comparación de obras',
+        'Ficha de autor', 'Ficha de movimiento literario', 'Registro de preguntas de investigación',
+        'Registro de descubrimientos literarios'
+      ],
+      creativos: [
+        'Escritura libre', 'Poema', 'Cuento', 'Relato breve', 'Microrrelato', 'Novela', 'Plan de novela',
+        'Guion', 'Ensayo', 'Crónica', 'Diario personal', 'Memorias', 'Autobiografía', 'Carta literaria',
+        'Texto dramático', 'Ficha de personaje', 'Ficha de escenario', 'Construcción de mundo narrativo',
+        'Desarrollo de conflicto', 'Estructura narrativa', 'Plan de capítulos', 'Control de versiones',
+        'Corrección de manuscrito', 'Revisión editorial', 'Proyecto de publicación'
+      ],
+      academicos: [
+        'Ficha de investigación', 'Ficha de lectura académica', 'Ficha de cita textual', 'Ficha de paráfrasis',
+        'Ficha de comentario crítico', 'Ensayo académico', 'Informe de investigación', 'Proyecto de investigación',
+        'Pregunta de investigación', 'Hipótesis', 'Objetivos', 'Marco teórico', 'Metodología',
+        'Análisis de resultados', 'Conclusiones', 'Bibliografía', 'Referencias', 'Mapa conceptual',
+        'Mapa de ideas', 'Cuadro comparativo', 'Cronología literaria', 'Plan de estudio',
+        'Registro de clases', 'Seguimiento de aprendizaje', 'Informe académico final'
+      ],
+      personales: [
+        'Bitácora diaria', 'Reflexión personal', 'Registro de experiencias', 'Ideas espontáneas',
+        'Preguntas pendientes', 'Gratitud', 'Recuerdos', 'Cápsulas de memoria', 'Registro de aprendizajes',
+        'Revisión semanal', 'Revisión mensual', 'Revisión anual', 'Seguimiento de hábitos lectores',
+        'Seguimiento de escritura', 'Metas literarias', 'Registro de logros', 'Plan personal de lectura'
+      ],
+      administrativos: [
+        'Formulario de inscripción', 'Registro general de participantes', 'Lista de asistencia',
+        'Control de asistencia por sesiones', 'Registro de tardanzas', 'Registro de ausencias',
+        'Registro de ausencias justificadas', 'Control de cupos', 'Lista de espera',
+        'Confirmación de participación', 'Acta de reunión', 'Acta de acuerdos', 'Informe de actividad',
+        'Informe de ejecución', 'Informe final', 'Registro de entrega de materiales',
+        'Inventario de recursos', 'Registro de incidencias', 'Registro de seguimiento',
+        'Evaluación de satisfacción', 'Registro de voluntarios', 'Registro de facilitadores',
+        'Registro de aliados', 'Registro de colaboraciones', 'Certificado de participación',
+        'Certificado de facilitación', 'Registro de horas', 'Compilación de resultados'
+      ],
+      permisos: [
+        'Autorización de participación', 'Autorización para menores de edad', 'Autorización de acudientes',
+        'Consentimiento de uso de fotografías', 'Consentimiento de uso de videos',
+        'Consentimiento de grabación de voz', 'Autorización de publicación de producciones',
+        'Autorización de difusión en redes sociales', 'Autorización de inclusión en antologías',
+        'Autorización de actividades externas', 'Autorización de salidas',
+        'Registro de contactos de emergencia', 'Información de cuidado y accesibilidad',
+        'Registro de recepción de permisos', 'Control de permisos pendientes',
+        'Control de permisos vencidos o limitados'
+      ]
+    };
+
+    const spState = {
+      projectTitle: 'SEMILLAS DE PALABRAS',
+      territorySubtitle: 'Letras para todos · Comuna 8 – Villa Hermosa',
+      motto: '“Leer es sembrar ideas, escribir es hacerlas florecer”',
+      closingQuote: 'Porque las palabras también construyen comunidad',
+      welcomeBanner: '«¡Bienvenidos a Semillas de Palabras! Aquí cada idea puede convertirse en una historia y cada historia tiene un lugar para crecer.»',
+      role: 'Administradora',
+      activeTab: 'tablero',
+      activeStageKey: 'planeamos',
+      minAttendanceForCert: 75,
+      lastSavedAt: null,
+      syncStatus: 'Listo',
+      workshops: [],
+      participants: [],
+      permissions: [],
+      certificates: [],
+      formatsDocs: [],
+      customTemplates: []
+    };
+
+    function spUid(prefix = 'sp') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function spNowISO() {
+      return new Date().toISOString();
+    }
+
+    function spRenderLogo(cls = 'w-10 h-10') {
+      if (typeof getLogoHTML === 'function') {
+        try { return getLogoHTML(cls); } catch (e) {}
+      }
+      if (typeof DEFAULT_LOGO_SVG === 'string') {
+        return `<div class="${cls} rounded-full overflow-hidden flex items-center justify-center">${DEFAULT_LOGO_SVG}</div>`;
+      }
+      return `<div class="${cls} rounded-full bg-[#1F3A2E] text-[#FAF7F2] flex items-center justify-center font-editorial font-bold text-xs">LP</div>`;
+    }
+
+    function spLoadState() {
+      try {
+        const raw = localStorage.getItem(SP_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          Object.assign(spState, parsed, {
+            workshops: Array.isArray(parsed.workshops) ? parsed.workshops : [],
+            participants: Array.isArray(parsed.participants) ? parsed.participants : [],
+            permissions: Array.isArray(parsed.permissions) ? parsed.permissions : [],
+            certificates: Array.isArray(parsed.certificates) ? parsed.certificates : [],
+            formatsDocs: Array.isArray(parsed.formatsDocs) ? parsed.formatsDocs : [],
+            customTemplates: Array.isArray(parsed.customTemplates) ? parsed.customTemplates : []
+          });
+        }
+      } catch (e) {
+        spState.syncStatus = 'Error leyendo almacenamiento local';
+      }
+    }
+
+    function spSeedDemoData() {
+      if (spState.workshops.length > 0) return;
+      const wId = spUid('taller');
+      const p1Id = spUid('part');
+      const p2Id = spUid('part');
+      const now = spNowISO();
+
+      spState.workshops.push({
+        id: wId,
+        code: 'TAL-C8-001',
+        name: 'Semillas de Memoria y Palabra en Villa Hermosa',
+        description: 'Taller comunitario de lectura en voz alta, memoria barrial y creación narrativa breve.',
+        justification: 'Fortalecer la expresión escrita y el encuentro lector en la Comuna 8.',
+        generalObjective: 'Acompañar procesos de lectura crítica y escritura creativa comunitaria.',
+        specificObjectives: '1. Reconocer historias del territorio.\n2. Redactar relatos y poemas breves.',
+        audience: 'Jóvenes, adultos y líderes comunitarios',
+        ageRange: '14 a 65 años',
+        maxParticipants: 25,
+        facilitator: 'Marli Barrera · Letras Para Todos',
+        supportTeam: 'Equipo comunitario Comuna 8',
+        location: 'Casa de Cultura / Biblioteca Comunitaria Villa Hermosa',
+        modality: 'Presencial',
+        startDate: '2026-10-01',
+        endDate: '2026-12-15',
+        schedule: 'Miércoles y sábados · 3:00 p. m. – 5:00 p. m.',
+        sessionsCount: 8,
+        durationHours: 24,
+        materials: 'Cuadernos, lapiceros, antología base, carteleras y guías de lectura',
+        budget: 'Gestión comunitaria / Autogestión',
+        methodology: 'Lectura compartida, consignas creativas y círculo de lectura',
+        activities: 'Lectura de relatos breves, ejercicios de memoria y borrador de muestra final',
+        expectedProducts: 'Carpeta de textos creativos y compilación autorizada',
+        indicators: 'Asistencia >= 75%, producciones entregadas y evaluación de cierre',
+        status: 'En ejecución',
+        observations: 'Sesiones articuladas con MI BITÁCORA.',
+        sessions: [
+          {
+            id: spUid('ses'),
+            number: 1,
+            date: '2026-10-07',
+            topic: 'Sembrar la palabra: apertura y memoria del barrio',
+            objective: 'Presentar el taller y recoger primeras imágenes del territorio.',
+            activity: 'Ronda de presentaciones y escritura libre de 15 minutos.',
+            methodology: 'Taller participativo',
+            materials: 'Hojas, lápices, mapa sensorial',
+            estimatedTime: '2 horas',
+            owner: 'Facilitadora',
+            evidence: 'Lista de asistencia sesión 1',
+            products: 'Textos iniciales de apertura',
+            evaluation: 'Alta participación',
+            observations: 'Grupo motivado',
+            status: 'Realizada'
+          }
+        ],
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+        origin: 'semillas_de_palabras'
+      });
+
+      spState.participants.push(
+        {
+          id: p1Id,
+          fullName: 'Lucía Restrepo Vélez',
+          contact: '300 000 0001 · lucia.ejemplo@correo.local',
+          workshopIds: [wId],
+          enrolledAt: '2026-10-03',
+          status: 'Activa',
+          attendanceSessions: [1],
+          productionsCount: 2,
+          evaluationNotes: 'Participación constante y aportes narrativos.',
+          certificateId: '',
+          observations: 'Interesada en crónica barrial.',
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        },
+        {
+          id: p2Id,
+          fullName: 'Mateo Zapata Ríos',
+          contact: 'Acudiente: Sandra Ríos · 300 000 0002',
+          workshopIds: [wId],
+          enrolledAt: '2026-10-05',
+          status: 'Activo',
+          attendanceSessions: [1],
+          productionsCount: 1,
+          evaluationNotes: 'Buen ritmo en ejercicios poéticos.',
+          certificateId: '',
+          observations: 'Menor de edad con autorización de acudiente.',
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        }
+      );
+
+      spState.permissions.push({
+        id: spUid('perm'),
+        participantId: p2Id,
+        workshopId: wId,
+        activity: 'Muestra final y compilación comunitaria',
+        date: '2026-10-06',
+        type: 'Autorización para menores de edad',
+        responsible: 'Sandra Ríos (Acudiente)',
+        status: 'Vigente',
+        scope: 'Participación, lectura en muestra y compilación autorizada',
+        validity: '2026-10-06 a 2026-12-31',
+        attachmentRef: 'Acta física archivada en carpeta Comuna 8',
+        observations: 'Sujeta a revisión normativa local de protección de datos.',
+        createdAt: now,
+        updatedAt: now,
+        version: 1
+      });
+    }
+
+    function spMirrorToBitacoraState() {
+      try {
+        if (typeof state === 'object' && state && Array.isArray(state.records)) {
+          const summaryRecordId = 'semillas_resumen_general_v1';
+          const existingIdx = state.records.findIndex(r => r && r.id === summaryRecordId);
+          const recordObj = {
+            id: summaryRecordId,
+            module: 'trayectoria',
+            session: 'proyectos_logros',
+            title: `${spState.projectTitle} — ${spState.territorySubtitle}`,
+            date: new Date().toISOString().slice(0, 10),
+            createdAt: existingIdx >= 0 ? state.records[existingIdx].createdAt : spNowISO(),
+            updatedAt: spNowISO(),
+            version: existingIdx >= 0 ? (Number(state.records[existingIdx].version || 1) + 1) : 1,
+            origin: 'semillas_de_palabras',
+            syncStatus: 'synced_local',
+            tags: ['Semillas de Palabras', 'Letras Para Todos', 'Comuna 8'],
+            content: `Talleres: ${spState.workshops.length} | Participantes: ${spState.participants.length} | Permisos: ${spState.permissions.length} | Certificados: ${spState.certificates.length} | Formatos: ${spState.formatsDocs.length}`
+          };
+          if (existingIdx >= 0) {
+            state.records[existingIdx] = Object.assign({}, state.records[existingIdx], recordObj);
+          } else {
+            state.records.push(recordObj);
+          }
+          if (typeof persistAllState === 'function') {
+            persistAllState();
+          }
+        }
+      } catch (e) {}
+    }
+
+    function spSaveState(reason = 'Guardado') {
+      spState.lastSavedAt = spNowISO();
+      spState.syncStatus = 'Guardado local';
+      try {
+        localStorage.setItem(SP_STORAGE_KEY, JSON.stringify(spState));
+        localStorage.setItem(SP_BACKUP_KEY, JSON.stringify({
+          exportedAt: spState.lastSavedAt,
+          reason,
+          data: spState
+        }));
+      } catch (e) {
+        spState.syncStatus = 'Error al guardar en localStorage';
+      }
+      spMirrorToBitacoraState();
+      if (typeof window.sincronizarBitacoraNube === 'function') {
+        try {
+          window.sincronizarBitacoraNube({
+            source: 'semillas_de_palabras',
+            updatedAt: spState.lastSavedAt,
+            semillas: spState,
+            bitacoraRecordsCount: (typeof state === 'object' && Array.isArray(state.records)) ? state.records.length : 0
+          });
+          spState.syncStatus = 'Sincronizado con hook de nube';
+        } catch (e) {
+          spState.syncStatus = 'Guardado local (error de sincronización)';
+        }
+      }
+      spUpdateHeaderIndicators();
+    }
+
+    function spUpdateHeaderIndicators() {
+      const txt = `${spState.syncStatus}${spState.lastSavedAt ? ' · ' + new Date(spState.lastSavedAt).toLocaleTimeString('es-CO') : ''}`;
+      const el = document.getElementById('sp-popup-sync-status');
+      if (el) el.textContent = txt;
+    }
+
+    function spComputeProgress() {
+      const totalChecks = 4;
+      let done = 0;
+      if (spState.workshops.length > 0) done++;
+      if (spState.participants.length > 0) done++;
+      if (spState.permissions.length > 0) done++;
+      if (spState.formatsDocs.length > 0 || spState.certificates.length > 0) done++;
+      const pct = Math.max(35, Math.round((done / totalChecks) * 100));
+      return pct;
+    }
+
+    function spEscape(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function spRenderPlatformHTML() {
+      const progressPct = spComputeProgress();
+      const activeStage = SP_STAGES.find(s => s.key === spState.activeStageKey) || SP_STAGES[0];
+
+      return `
+        <div id="sp-platform-container" class="my-4">
+          <!-- BANNER SUPERIOR ESTILO SEMILLAS DE PALABRAS -->
+          <div class="sp-hero-header px-5 py-6 sm:px-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="space-y-1">
+              <h2 class="font-editorial text-2xl sm:text-4xl font-bold tracking-wide uppercase">${spEscape(spState.projectTitle)}</h2>
+              <p class="font-lectura italic text-sm sm:text-base text-amber-100/90">${spEscape(spState.territorySubtitle)}</p>
+            </div>
+            <div class="font-lectura italic text-lg sm:text-2xl text-amber-200 md:text-right leading-snug">
+              ${spEscape(spState.motto)}
+            </div>
+          </div>
+
+          <!-- BARRA SUPERIOR DE ACCIONES Y ROL -->
+          <div class="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 border-b" style="background: var(--sp-superficie); border-color: var(--sp-borde);">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-full border bg-[#FAF7F2]" style="border-color: var(--sp-borde);">
+                <span class="w-3 h-3 rounded-full bg-[#B85D3B]"></span>
+                <span class="text-xs font-semibold text-[#1F3A2E]">Logo Letras para Todos (Espacio editable)</span>
+                <span class="w-7 h-7 rounded-full overflow-hidden border border-[#C59B48] flex items-center justify-center bg-black">${spRenderLogo('w-7 h-7')}</span>
+              </div>
+              <div>
+                <div class="font-editorial font-bold text-sm sm:text-base text-[#1F3A2E]">${spEscape(spState.projectTitle)}</div>
+                <div class="text-xs text-[#5A5854]">${spEscape(spState.territorySubtitle)}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="sp-pill-btn" style="background:#FDF2E9;color:#9A481E;border-color:#EBC2A6;" onclick="SemillasApp.loadDemo()">
+                ▶ CONTENIDO DE DEMOSTRACIÓN
+              </button>
+              <button type="button" class="sp-pill-btn" style="background:#1F3A2E;color:#FFFDF9;" onclick="SemillasApp.setTab('talleres')">
+                🌱 PREPARAR MI PRÓXIMO TALLER ▾
+              </button>
+              <select aria-label="Rol activo" onchange="SemillasApp.setRole(this.value)" class="sp-pill-btn">
+                <option value="Administradora" ${spState.role === 'Administradora' ? 'selected' : ''}>Rol: Administradora</option>
+                <option value="Facilitador/a" ${spState.role === 'Facilitador/a' ? 'selected' : ''}>Rol: Facilitador/a</option>
+                <option value="Colaborador/a" ${spState.role === 'Colaborador/a' ? 'selected' : ''}>Rol: Colaborador/a</option>
+                <option value="Participante" ${spState.role === 'Participante' ? 'selected' : ''}>Rol: Participante</option>
+              </select>
+              <button type="button" class="sp-pill-btn ${spState.activeTab === 'tablero' ? 'active' : ''}" onclick="SemillasApp.setTab('tablero')">
+                ⊞ Tablero (8)
+              </button>
+            </div>
+          </div>
+
+          <!-- NAVEGACIÓN DE MÓDULOS -->
+          <div class="px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-1.5 border-b" style="background: #F6F0E4; border-color: var(--sp-borde);">
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'tablero' ? 'active' : ''}" onclick="SemillasApp.setTab('tablero')">1. Inicio y presentación</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'talleres' ? 'active' : ''}" onclick="SemillasApp.setTab('talleres')">2. Talleres y expedientes (${spState.workshops.length})</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'participantes' ? 'active' : ''}" onclick="SemillasApp.setTab('participantes')">3. Participantes (${spState.participants.length})</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'permisos' ? 'active' : ''}" onclick="SemillasApp.setTab('permisos')">4. Permisos y autorizaciones (${spState.permissions.length})</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'formatos' ? 'active' : ''}" onclick="SemillasApp.setTab('formatos')">5. Centro de formatos (${spState.formatsDocs.length})</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'certificados' ? 'active' : ''}" onclick="SemillasApp.setTab('certificados')">6. Certificados (${spState.certificates.length})</button>
+            <button type="button" class="sp-pill-btn ${spState.activeTab === 'informes' ? 'active' : ''}" onclick="SemillasApp.setTab('informes')">7. Informes y respaldos</button>
+          </div>
+
+          <!-- CINTA DE BIENVENIDA -->
+          <div class="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm border-b" style="background: #EFE7D6; border-color: var(--sp-borde); color: #1F3A2E;">
+            <span class="font-medium">${spEscape(spState.welcomeBanner)}</span>
+            <button type="button" class="sp-pill-btn text-xs py-1 px-3" onclick="SemillasApp.toggleHelpNote()">ⓘ Entiéndelo</button>
+          </div>
+
+          <!-- RUTA VISUAL DEL PROCESO (8 ETAPAS) -->
+          <div class="p-4 sm:p-6 space-y-4">
+            <div class="p-4 rounded-xl border space-y-3" style="background: var(--sp-superficie); border-color: var(--sp-borde);">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-7 h-7 rounded-md bg-[#EFE8DC] text-[#1F3A2E] font-editorial font-bold flex items-center justify-center">A</span>
+                  <h3 class="font-editorial font-bold text-base sm:text-lg text-[#1F3A2E]">Ruta visual del proceso (8 etapas)</h3>
+                </div>
+                <div class="flex items-center gap-3 flex-1 max-w-md">
+                  <span class="text-xs font-semibold text-[#5A5854] whitespace-nowrap">Avance general: ${progressPct}%</span>
+                  <div class="h-2.5 flex-1 rounded-full bg-[#EFE8DC] overflow-hidden">
+                    <div class="h-full rounded-full bg-[#1F3A2E] transition-all" style="width: ${progressPct}%;"></div>
+                  </div>
+                </div>
+                <span class="text-xs text-[#5A5854]">Selecciona una etapa para abrir su espacio</span>
+              </div>
+
+              <div class="sp-stage-grid">
+                ${SP_STAGES.map(st => {
+                  const isSel = st.key === spState.activeStageKey;
+                  const badgeClass = st.badgeType === 'listo'
+                    ? 'bg-[#E6F3EC] text-[#1B5E3A] border border-[#9ECBB2]'
+                    : 'bg-[#FDF2E9] text-[#9A481E] border border-[#EBC2A6]';
+                  return `
+                    <button type="button" class="sp-stage-card ${isSel ? 'is-active' : ''}" onclick="SemillasApp.selectStage('${st.key}')">
+                      <div class="flex items-center justify-between gap-1 text-[11px] font-bold text-[#5A5854]">
+                        <span>${st.code}</span>
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] ${badgeClass}">${st.badgeType === 'listo' ? '✓ LISTO' : '◔ PEND.'}</span>
+                      </div>
+                      <div class="font-editorial font-bold text-xs sm:text-sm text-[#1F3A2E] mt-1">${st.title}</div>
+                      <div class="text-[11px] text-[#5A5854] mt-0.5">${st.statusText}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="p-3 rounded-lg bg-[#FAF7F2] border flex flex-wrap items-center justify-between gap-3 text-xs" style="border-color: var(--sp-borde);">
+                <div>
+                  <strong class="text-[#1F3A2E]">Etapa ${activeStage.code} · ${activeStage.title}:</strong>
+                  <span class="text-[#5A5854] ml-1">${spEscape(activeStage.hint)}</span>
+                </div>
+                <button type="button" class="sp-pill-btn active" onclick="SemillasApp.setTab('${activeStage.module}')">
+                  Abrir módulo de esta etapa →
+                </button>
+              </div>
+            </div>
+
+            <!-- ÁREA ACTIVA DEL MÓDULO -->
+            <div id="sp-module-workspace" class="p-4 sm:p-5 rounded-xl border" style="background: var(--sp-superficie); border-color: var(--sp-borde);">
+              ${spRenderActiveModule()}
+            </div>
+
+            <!-- BLOQUE DE CIERRE COMUNITARIO: MUESTRA FINAL -->
+            <div class="p-4 sm:p-6 rounded-xl border flex flex-col md:flex-row items-center justify-between gap-5" style="background: linear-gradient(135deg, #FFFDF9 0%, #F5EEE1 100%); border-color: var(--sp-borde);">
+              <div class="flex items-center gap-4">
+                <div class="w-20 h-20 rounded-full overflow-hidden border-2 border-[#C59B48] bg-[#1F3A2E] text-[#FAF7F2] flex flex-col items-center justify-center text-center p-2 shrink-0">
+                  <span class="font-lectura italic text-[11px] leading-tight">Leer es vivir otra vida</span>
+                </div>
+                <div class="space-y-1.5">
+                  <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#1F3A2E] text-[#FFFDF9]">Cierre comunitario</span>
+                  <h3 class="font-editorial font-bold text-xl sm:text-2xl text-[#1F3A2E]">Muestra Final: Celebrando Nuestras Historias</h3>
+                  <p class="text-xs sm:text-sm text-[#5A5854]">Planeación, programa, lecturas voluntarias, exposición de producciones autorizadas, certificados y compilación digital.</p>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button type="button" class="sp-pill-btn" style="background:#1F3A2E;color:#FFFDF9;" onclick="SemillasApp.setTab('certificados')">
+                      🏆 Certificados de participación
+                    </button>
+                    <button type="button" class="sp-pill-btn" style="background:#B85D3B;color:#FFFDF9;border-color:#B85D3B;" onclick="SemillasApp.exportCompilationWord()">
+                      ⬇ Ver / Exportar compilación autorizada
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="font-lectura italic text-lg sm:text-xl text-[#1F3A2E] md:text-right max-w-xs">
+                ${spEscape(spState.closingQuote)}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function spRenderActiveModule() {
+      switch (spState.activeTab) {
+        case 'talleres':
+          return `
+            <div class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-editorial font-bold text-lg text-[#1F3A2E]">Centro de Gestión de Talleres Creativos y Expedientes</h3>
+                <button type="button" class="sp-pill-btn" onclick="SemillasApp.printCurrentSection()">Imprimir expediente</button>
+              </div>
+              <form onsubmit="SemillasApp.createWorkshop(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                <input name="name" required placeholder="Nombre del taller *" class="input-editorial" />
+                <input name="facilitator" required placeholder="Facilitador(a) *" class="input-editorial" />
+                <input name="location" placeholder="Lugar o enlace" class="input-editorial" />
+                <select name="modality" class="input-editorial">
+                  <option value="Presencial">Modalidad: Presencial</option>
+                  <option value="Virtual">Modalidad: Virtual</option>
+                  <option value="Híbrida">Modalidad: Híbrida</option>
+                </select>
+                <input name="startDate" type="date" class="input-editorial" />
+                <input name="endDate" type="date" class="input-editorial" />
+                <input name="schedule" placeholder="Horarios (ej. Miércoles 3 p. m.)" class="input-editorial" />
+                <input name="sessionsCount" type="number" min="1" value="6" placeholder="Número de sesiones" class="input-editorial" />
+                <input name="durationHours" type="number" min="1" value="12" placeholder="Intensidad horaria (h)" class="input-editorial" />
+                <textarea name="generalObjective" rows="2" placeholder="Objetivo general del taller" class="input-editorial md:col-span-2"></textarea>
+                <textarea name="materials" rows="2" placeholder="Materiales y recursos necesarios" class="input-editorial"></textarea>
+                <div class="md:col-span-3 flex justify-end gap-2">
+                  <button type="submit" class="sp-pill-btn active">Guardar taller y crear expediente</button>
+                </div>
+              </form>
+              <div class="space-y-3">
+                ${spState.workshops.map(w => {
+                  const enrolled = spState.participants.filter(p => Array.isArray(p.workshopIds) && p.workshopIds.includes(w.id));
+                  const perms = spState.permissions.filter(pm => pm.workshopId === w.id);
+                  const certs = spState.certificates.filter(c => c.workshopId === w.id);
+                  return `
+                    <div class="p-4 rounded-xl border bg-[#FFFDF9] space-y-2" style="border-color: var(--sp-borde);">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span class="text-xs font-bold px-2 py-0.5 rounded bg-[#EFE8DC] text-[#1F3A2E]">${spEscape(w.code || w.id)}</span>
+                          <strong class="font-editorial text-base text-[#1F3A2E] ml-2">${spEscape(w.name)}</strong>
+                        </div>
+                        <span class="text-xs font-semibold text-[#B85D3B]">${spEscape(w.modality)} · ${spEscape(w.status)}</span>
+                      </div>
+                      <p class="text-xs text-[#5A5854]"><strong>Facilitador:</strong> ${spEscape(w.facilitator)} · <strong>Lugar:</strong> ${spEscape(w.location || 'Por definir')} · <strong>Horas:</strong> ${w.durationHours || 0}h</p>
+                      <p class="text-xs text-[#2B2D2F]">${spEscape(w.generalObjective || '')}</p>
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs" style="border-color: var(--sp-borde);">
+                        <span>Expediente vinculado: <strong>${enrolled.length}</strong> inscritos · <strong>${w.sessions ? w.sessions.length : 0}</strong> sesiones · <strong>${perms.length}</strong> permisos · <strong>${certs.length}</strong> certificados</span>
+                        <div class="flex gap-2">
+                          <button type="button" class="sp-pill-btn text-xs py-1 px-2.5" onclick="SemillasApp.addSessionToWorkshop('${w.id}')">+ Agregar sesión</button>
+                          <button type="button" class="sp-pill-btn text-xs py-1 px-2.5" onclick="SemillasApp.exportWorkshopJSON('${w.id}')">Exportar expediente JSON</button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'participantes':
+          return `
+            <div class="space-y-4">
+              <h3 class="font-editorial font-bold text-lg text-[#1F3A2E]">Gestión de Participantes y Control de Asistencia</h3>
+              <form onsubmit="SemillasApp.addParticipant(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                <input name="fullName" required placeholder="Nombre completo *" class="input-editorial" />
+                <input name="contact" placeholder="Contacto necesario (teléfono / correo / acudiente)" class="input-editorial" />
+                <select name="workshopId" class="input-editorial">
+                  ${spState.workshops.map(w => `<option value="${w.id}">${spEscape(w.name)}</option>`).join('')}
+                </select>
+                <input name="observations" placeholder="Observaciones breves" class="input-editorial md:col-span-2" />
+                <button type="submit" class="sp-pill-btn active justify-center">Inscribir participante</button>
+              </form>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr class="border-b bg-[#FAF7F2] text-[#1F3A2E]" style="border-color: var(--sp-borde);">
+                      <th class="p-2.5">Participante</th>
+                      <th class="p-2.5">Contacto</th>
+                      <th class="p-2.5">Sesiones asistidas</th>
+                      <th class="p-2.5">Producciones</th>
+                      <th class="p-2.5">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${spState.participants.map(p => `
+                      <tr class="border-b" style="border-color: var(--sp-borde);">
+                        <td class="p-2.5 font-semibold">${spEscape(p.fullName)}</td>
+                        <td class="p-2.5">${spEscape(p.contact || '—')}</td>
+                        <td class="p-2.5">${Array.isArray(p.attendanceSessions) ? p.attendanceSessions.length : 0}</td>
+                        <td class="p-2.5">${p.productionsCount || 0}</td>
+                        <td class="p-2.5 flex flex-wrap gap-1.5">
+                          <button type="button" class="sp-pill-btn py-1 px-2" onclick="SemillasApp.markAttendance('${p.id}')">+ Asistencia</button>
+                          <button type="button" class="sp-pill-btn py-1 px-2" onclick="SemillasApp.addProduction('${p.id}')">+ Producción</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+
+        case 'permisos':
+          return `
+            <div class="space-y-4">
+              <div class="p-3 rounded-lg bg-[#FDF2E9] border border-[#EBC2A6] text-xs text-[#9A481E]">
+                <strong>Control de permisos y protección de datos:</strong> Verifique siempre la autorización vigente antes de difundir imágenes, audios o producciones. Las plantillas están sujetas a revisión legal y normativa aplicable en Colombia (p. ej., Ley 1581 de 2012) y no sustituyen asesoría jurídica.
+              </div>
+              <form onsubmit="SemillasApp.addPermission(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                <select name="participantId" class="input-editorial">
+                  ${spState.participants.map(p => `<option value="${p.id}">${spEscape(p.fullName)}</option>`).join('')}
+                </select>
+                <select name="workshopId" class="input-editorial">
+                  ${spState.workshops.map(w => `<option value="${w.id}">${spEscape(w.name)}</option>`).join('')}
+                </select>
+                <select name="type" class="input-editorial">
+                  ${SP_FORMAT_CATALOG.permisos.map(t => `<option value="${spEscape(t)}">${spEscape(t)}</option>`).join('')}
+                </select>
+                <input name="responsible" placeholder="Responsable / Acudiente" class="input-editorial" />
+                <select name="status" class="input-editorial">
+                  <option value="Vigente">Estado: Vigente</option>
+                  <option value="Pendiente">Estado: Pendiente</option>
+                  <option value="Limitado">Estado: Limitado</option>
+                  <option value="Vencido">Estado: Vencido</option>
+                </select>
+                <input name="validity" placeholder="Vigencia (ej. 2026-10 a 2026-12)" class="input-editorial" />
+                <input name="observations" placeholder="Alcance y observaciones" class="input-editorial md:col-span-2" />
+                <button type="submit" class="sp-pill-btn active justify-center">Registrar permiso</button>
+              </form>
+              <div class="space-y-2">
+                ${spState.permissions.map(pm => {
+                  const part = spState.participants.find(x => x.id === pm.participantId);
+                  return `
+                    <div class="p-3 rounded-lg border bg-[#FFFDF9] flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color: var(--sp-borde);">
+                      <div>
+                        <strong>${spEscape(pm.type)}</strong> — <span>${spEscape(part ? part.fullName : 'Participante')}</span>
+                        <span class="text-[#5A5854]"> · Vigencia: ${spEscape(pm.validity || 'No indicada')}</span>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full font-semibold ${pm.status === 'Vigente' ? 'bg-[#E6F3EC] text-[#1B5E3A]' : 'bg-[#FDF2E9] text-[#9A481E]'}">${spEscape(pm.status)}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'formatos':
+          return `
+            <div class="space-y-4">
+              <h3 class="font-editorial font-bold text-lg text-[#1F3A2E]">Centro de Formatos Editables (Literarios, Creativos, Académicos, Personales y Comunitarios)</h3>
+              <form onsubmit="SemillasApp.saveFormatDoc(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                <select name="categoryKey" onchange="SemillasApp.syncFormatOptions(this.form)" class="input-editorial">
+                  <option value="literarios">Literarios y de lectura (20)</option>
+                  <option value="creativos">Escritura creativa (25)</option>
+                  <option value="academicos">Académicos (25)</option>
+                  <option value="personales">Personales y reflexión (17)</option>
+                  <option value="administrativos">Administrativos y comunitarios (28)</option>
+                  <option value="permisos">Permisos y autorizaciones (16)</option>
+                </select>
+                <select id="sp-format-template-select" name="templateName" class="input-editorial">
+                  ${SP_FORMAT_CATALOG.literarios.map(t => `<option value="${spEscape(t)}">${spEscape(t)}</option>`).join('')}
+                </select>
+                <input name="title" required placeholder="Título del documento *" class="input-editorial" />
+                <input name="author" placeholder="Autor(a) o responsable" class="input-editorial" />
+                <input name="sources" placeholder="Fuentes / Referencias / Notas" class="input-editorial" />
+                <select name="docStatus" class="input-editorial">
+                  <option value="Borrador">Borrador editable</option>
+                  <option value="Documento final">Convertir a documento final</option>
+                  <option value="Archivado">Archivado</option>
+                </select>
+                <textarea name="content" rows="5" placeholder="Escribe aquí el contenido extenso del formato..." class="input-editorial md:col-span-3"></textarea>
+                <div class="md:col-span-3 flex flex-wrap justify-end gap-2">
+                  <button type="submit" class="sp-pill-btn active">Guardar formato</button>
+                </div>
+              </form>
+              <div class="space-y-2">
+                ${spState.formatsDocs.map(d => `
+                  <div class="p-3 rounded-lg border bg-[#FFFDF9] flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color: var(--sp-borde);">
+                    <div>
+                      <strong>${spEscape(d.title)}</strong>
+                      <span class="text-[#5A5854]"> · ${spEscape(d.templateName)} (${spEscape(d.docStatus)})</span>
+                    </div>
+                    <div class="flex gap-1.5">
+                      <button type="button" class="sp-pill-btn py-1 px-2" onclick="SemillasApp.duplicateFormatDoc('${d.id}')">Duplicar</button>
+                      <button type="button" class="sp-pill-btn py-1 px-2" onclick="SemillasApp.exportSingleDocWord('${d.id}')">Exportar Word</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'certificados':
+          return `
+            <div class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-editorial font-bold text-lg text-[#1F3A2E]">Generador y Registro de Certificados de Participación</h3>
+                <label class="text-xs flex items-center gap-2">
+                  <span>Asistencia mínima (%):</span>
+                  <input type="number" min="0" max="100" value="${spState.minAttendanceForCert}" onchange="spState.minAttendanceForCert = Number(this.value || 0); spSaveState('Umbral certificado');" class="input-editorial w-20 py-1 px-2" />
+                </label>
+              </div>
+              <form onsubmit="SemillasApp.issueCertificate(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                <select name="participantId" class="input-editorial">
+                  ${spState.participants.map(p => `<option value="${p.id}">${spEscape(p.fullName)}</option>`).join('')}
+                </select>
+                <select name="workshopId" class="input-editorial">
+                  ${spState.workshops.map(w => `<option value="${w.id}">${spEscape(w.name)}</option>`).join('')}
+                </select>
+                <input name="hours" type="number" value="24" placeholder="Intensidad horaria (h)" class="input-editorial" />
+                <input name="signer" value="Marli Barrera" placeholder="Firma / Responsable" class="input-editorial" />
+                <input name="roleTitle" value="Coordinadora — Letras Para Todos" placeholder="Cargo" class="input-editorial" />
+                <input name="customText" placeholder="Texto personalizado opcional" class="input-editorial" />
+                <div class="md:col-span-3 flex justify-end">
+                  <button type="submit" class="sp-pill-btn active">Validar requisitos y emitir certificado</button>
+                </div>
+              </form>
+              <div class="space-y-2">
+                ${spState.certificates.map(c => `
+                  <div class="p-3 rounded-lg border bg-[#FFFDF9] flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color: var(--sp-borde);">
+                    <div>
+                      <strong>N.º ${spEscape(c.certNumber)}</strong> · ${spEscape(c.participantName)} — <span>${spEscape(c.workshopName)}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded-full font-semibold ${c.annulled ? 'bg-red-100 text-red-700' : 'bg-[#E6F3EC] text-[#1B5E3A]'}">${c.annulled ? 'Anulado' : 'Emitido'}</span>
+                      <button type="button" class="sp-pill-btn py-1 px-2" onclick="SemillasApp.toggleAnnulCertificate('${c.id}')">${c.annulled ? 'Reactivar' : 'Anular'}</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'informes':
+        default: {
+          const totalSessionsDone = spState.workshops.reduce((acc, w) => acc + (Array.isArray(w.sessions) ? w.sessions.filter(s => s.status === 'Realizada').length : 0), 0);
+          const totalProductions = spState.participants.reduce((acc, p) => acc + Number(p.productionsCount || 0), 0);
+          return `
+            <div class="space-y-4">
+              <h3 class="font-editorial font-bold text-lg text-[#1F3A2E]">Centro de Informes, Respaldos y Restauración</h3>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+                <div class="p-3 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                  <div class="text-2xl font-editorial font-bold text-[#1F3A2E]">${spState.workshops.length}</div>
+                  <div class="text-xs text-[#5A5854]">Talleres registrados</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                  <div class="text-2xl font-editorial font-bold text-[#1F3A2E]">${spState.participants.length}</div>
+                  <div class="text-xs text-[#5A5854]">Participantes</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                  <div class="text-2xl font-editorial font-bold text-[#1F3A2E]">${totalSessionsDone}</div>
+                  <div class="text-xs text-[#5A5854]">Sesiones realizadas</div>
+                </div>
+                <div class="p-3 rounded-xl bg-[#FAF7F2] border" style="border-color: var(--sp-borde);">
+                  <div class="text-2xl font-editorial font-bold text-[#1F3A2E]">${totalProductions}</div>
+                  <div class="text-xs text-[#5A5854]">Producciones</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-2">
+                <button type="button" class="sp-pill-btn active" onclick="SemillasApp.exportBundleJSON()">Descargar respaldo JSON completo</button>
+                <button type="button" class="sp-pill-btn" onclick="SemillasApp.exportParticipantsCSV()">Exportar participantes CSV</button>
+                <button type="button" class="sp-pill-btn" onclick="SemillasApp.exportCompilationWord()">Exportar informe / compilación Word</button>
+                <label class="sp-pill-btn cursor-pointer">
+                  Importar y validar JSON
+                  <input type="file" accept=".json,application/json" class="hidden" onchange="SemillasApp.importJSONFile(this.files[0]); this.value='';" />
+                </label>
+              </div>
+            </div>
+          `;
+        }
+      }
+    }
+
+    function spRenderIntoTarget() {
+      const html = spRenderPlatformHTML();
+      let host = document.getElementById('sp-inline-host');
+      if (!host) {
+        const viewRoot = document.getElementById('view-root');
+        const mainContainer = document.getElementById('main-scroll-container') || document.body;
+        host = document.createElement('div');
+        host.id = 'sp-inline-host';
+        if (viewRoot && viewRoot.parentNode) {
+          viewRoot.parentNode.insertBefore(host, viewRoot.nextSibling);
+        } else {
+          mainContainer.appendChild(host);
+        }
+      }
+      host.innerHTML = html;
+
+      const popupBody = document.getElementById('sp-popup-body');
+      if (popupBody) popupBody.innerHTML = html;
+
+      const floatLogo = document.getElementById('sp-floating-logo-slot');
+      if (floatLogo) floatLogo.innerHTML = spRenderLogo('w-9 h-9');
+
+      const popLogo = document.getElementById('sp-popup-logo-slot');
+      if (popLogo) popLogo.innerHTML = spRenderLogo('w-11 h-11');
+
+      spUpdateHeaderIndicators();
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        try { lucide.createIcons(); } catch (e) {}
+      }
+    }
+
+    function spDownloadFile(filename, content, mimeType = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    window.SemillasApp = {
+      setTab(tab) {
+        spState.activeTab = tab;
+        spSaveState('Cambio de pestaña');
+        spRenderIntoTarget();
+      },
+      selectStage(stageKey) {
+        spState.activeStageKey = stageKey;
+        const st = SP_STAGES.find(s => s.key === stageKey);
+        if (st) spState.activeTab = st.module;
+        spSaveState('Selección de etapa');
+        spRenderIntoTarget();
+      },
+      setRole(role) {
+        spState.role = role;
+        spSaveState('Cambio de rol');
+        spRenderIntoTarget();
+      },
+      toggleHelpNote() {
+        spState.welcomeBanner = '«Semillas de Palabras organiza talleres, participantes, permisos, formatos, certificados e informes integrados con MI BITÁCORA y respaldo local.»';
+        spRenderIntoTarget();
+      },
+      loadDemo() {
+        spSeedDemoData();
+        spSaveState('Cargar demostración');
+        spRenderIntoTarget();
+      },
+      saveAllNow() {
+        spSaveState('Guardado explícito');
+        spRenderIntoTarget();
+      },
+      togglePopup(open) {
+        const modal = document.getElementById('sp-popup-modal');
+        if (!modal) return;
+        if (open) {
+          spRenderIntoTarget();
+          modal.classList.add('is-open');
+        } else {
+          modal.classList.remove('is-open');
+        }
+      },
+      openStandaloneView() {
+        const w = window.open('', '_blank', 'width=1200,height=820');
+        if (!w) return;
+        const css = document.getElementById('semillas-de-palabras-patch-css')?.innerHTML || '';
+        w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${spEscape(spState.projectTitle)}</title><script src="https://cdn.tailwindcss.com"></script><style>${css}</style></head><body class="p-4 bg-[#FAF7F2]">${spRenderPlatformHTML()}</body></html>`);
+        w.document.close();
+      },
+      createWorkshop(ev) {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const now = spNowISO();
+        const obj = {
+          id: spUid('taller'),
+          code: `TAL-${(spState.workshops.length + 1).toString().padStart(3, '0')}`,
+          name: String(fd.get('name') || '').trim(),
+          facilitator: String(fd.get('facilitator') || '').trim(),
+          location: String(fd.get('location') || '').trim(),
+          modality: String(fd.get('modality') || 'Presencial'),
+          startDate: String(fd.get('startDate') || ''),
+          endDate: String(fd.get('endDate') || ''),
+          schedule: String(fd.get('schedule') || ''),
+          sessionsCount: Number(fd.get('sessionsCount') || 1),
+          durationHours: Number(fd.get('durationHours') || 0),
+          generalObjective: String(fd.get('generalObjective') || ''),
+          materials: String(fd.get('materials') || ''),
+          status: 'Planificado',
+          sessions: [],
+          createdAt: now,
+          updatedAt: now,
+          version: 1,
+          origin: 'semillas_de_palabras'
+        };
+        if (!obj.name || !obj.facilitator) return;
+        spState.workshops.unshift(obj);
+        spSaveState('Crear taller');
+        ev.target.reset();
+        spRenderIntoTarget();
+      },
+      addSessionToWorkshop(workshopId) {
+        const w = spState.workshops.find(x => x.id === workshopId);
+        if (!w) return;
+        if (!Array.isArray(w.sessions)) w.sessions = [];
+        const nextNum = w.sessions.length + 1;
+        w.sessions.push({
+          id: spUid('ses'),
+          number: nextNum,
+          date: new Date().toISOString().slice(0, 10),
+          topic: `Sesión ${nextNum} de lectura y creación`,
+          objective: 'Desarrollar consigna literaria y diálogo comunitario',
+          activity: 'Lectura compartida y escritura guiada',
+          estimatedTime: '2 horas',
+          status: 'Realizada'
+        });
+        w.updatedAt = spNowISO();
+        w.version = Number(w.version || 1) + 1;
+        spSaveState('Agregar sesión');
+        spRenderIntoTarget();
+      },
+      addParticipant(ev) {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const fullName = String(fd.get('fullName') || '').trim();
+        if (!fullName) return;
+        const wId = String(fd.get('workshopId') || '');
+        const now = spNowISO();
+        spState.participants.unshift({
+          id: spUid('part'),
+          fullName,
+          contact: String(fd.get('contact') || '').trim(),
+          workshopIds: wId ? [wId] : [],
+          enrolledAt: new Date().toISOString().slice(0, 10),
+          status: 'Activo',
+          attendanceSessions: [],
+          productionsCount: 0,
+          observations: String(fd.get('observations') || '').trim(),
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        });
+        spSaveState('Inscribir participante');
+        ev.target.reset();
+        spRenderIntoTarget();
+      },
+      markAttendance(partId) {
+        const p = spState.participants.find(x => x.id === partId);
+        if (!p) return;
+        if (!Array.isArray(p.attendanceSessions)) p.attendanceSessions = [];
+        p.attendanceSessions.push(p.attendanceSessions.length + 1);
+        p.updatedAt = spNowISO();
+        spSaveState('Registrar asistencia');
+        spRenderIntoTarget();
+      },
+      addProduction(partId) {
+        const p = spState.participants.find(x => x.id === partId);
+        if (!p) return;
+        p.productionsCount = Number(p.productionsCount || 0) + 1;
+        p.updatedAt = spNowISO();
+        spSaveState('Registrar producción');
+        spRenderIntoTarget();
+      },
+      addPermission(ev) {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const now = spNowISO();
+        spState.permissions.unshift({
+          id: spUid('perm'),
+          participantId: String(fd.get('participantId') || ''),
+          workshopId: String(fd.get('workshopId') || ''),
+          type: String(fd.get('type') || 'Autorización de participación'),
+          responsible: String(fd.get('responsible') || '').trim(),
+          status: String(fd.get('status') || 'Vigente'),
+          validity: String(fd.get('validity') || '').trim(),
+          observations: String(fd.get('observations') || '').trim(),
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        });
+        spSaveState('Registrar permiso');
+        ev.target.reset();
+        spRenderIntoTarget();
+      },
+      syncFormatOptions(form) {
+        const cat = form.categoryKey?.value || 'literarios';
+        const sel = form.querySelector('#sp-format-template-select');
+        const list = SP_FORMAT_CATALOG[cat] || SP_FORMAT_CATALOG.literarios;
+        if (sel) {
+          sel.innerHTML = list.map(t => `<option value="${spEscape(t)}">${spEscape(t)}</option>`).join('');
+        }
+      },
+      saveFormatDoc(ev) {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const title = String(fd.get('title') || '').trim();
+        if (!title) return;
+        const now = spNowISO();
+        spState.formatsDocs.unshift({
+          id: spUid('doc'),
+          categoryKey: String(fd.get('categoryKey') || 'literarios'),
+          templateName: String(fd.get('templateName') || 'Formato'),
+          title,
+          author: String(fd.get('author') || spState.role).trim(),
+          sources: String(fd.get('sources') || '').trim(),
+          docStatus: String(fd.get('docStatus') || 'Borrador'),
+          content: String(fd.get('content') || ''),
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        });
+        spSaveState('Guardar formato');
+        ev.target.reset();
+        spRenderIntoTarget();
+      },
+      duplicateFormatDoc(docId) {
+        const orig = spState.formatsDocs.find(d => d.id === docId);
+        if (!orig) return;
+        const now = spNowISO();
+        spState.formatsDocs.unshift(Object.assign({}, orig, {
+          id: spUid('doc'),
+          title: `${orig.title} (Copia)`,
+          createdAt: now,
+          updatedAt: now,
+          version: 1
+        }));
+        spSaveState('Duplicar formato');
+        spRenderIntoTarget();
+      },
+      issueCertificate(ev) {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const part = spState.participants.find(p => p.id === fd.get('participantId'));
+        const w = spState.workshops.find(x => x.id === fd.get('workshopId'));
+        if (!part || !w) return;
+        const totalSessions = Math.max(1, Number(w.sessionsCount || (w.sessions && w.sessions.length) || 1));
+        const attended = Array.isArray(part.attendanceSessions) ? part.attendanceSessions.length : 0;
+        const pct = Math.round((attended / totalSessions) * 100);
+        if (pct < Number(spState.minAttendanceForCert || 0)) {
+          alert(`Requisito no cumplido: el participante registra ${pct}% de asistencia y el mínimo configurado es ${spState.minAttendanceForCert}%.`);
+          return;
+        }
+        const now = spNowISO();
+        const certNumber = `LP-SP-${new Date().getFullYear()}-${String(spState.certificates.length + 1).padStart(3, '0')}`;
+        spState.certificates.unshift({
+          id: spUid('cert'),
+          certNumber,
+          participantId: part.id,
+          participantName: part.fullName,
+          workshopId: w.id,
+          workshopName: w.name,
+          hours: Number(fd.get('hours') || w.durationHours || 0),
+          signer: String(fd.get('signer') || 'Marli Barrera'),
+          roleTitle: String(fd.get('roleTitle') || 'Letras Para Todos'),
+          customText: String(fd.get('customText') || ''),
+          attendancePct: pct,
+          annulled: false,
+          issuedAt: now
+        });
+        spSaveState('Emitir certificado');
+        ev.target.reset();
+        spRenderIntoTarget();
+      },
+      toggleAnnulCertificate(certId) {
+        const c = spState.certificates.find(x => x.id === certId);
+        if (!c) return;
+        c.annulled = !c.annulled;
+        spSaveState('Estado certificado');
+        spRenderIntoTarget();
+      },
+      exportBundleJSON() {
+        const stamp = new Date().toISOString().slice(0, 10);
+        const payload = {
+          app: 'SEMILLAS_DE_PALABRAS',
+          project: 'Letras Para Todos',
+          exportedAt: spNowISO(),
+          semillas: spState
+        };
+        spDownloadFile(`Semillas_de_Palabras_Respaldo_${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      },
+      exportWorkshopJSON(workshopId) {
+        const w = spState.workshops.find(x => x.id === workshopId);
+        if (!w) return;
+        const stamp = new Date().toISOString().slice(0, 10);
+        const dossier = {
+          exportedAt: spNowISO(),
+          workshop: w,
+          participants: spState.participants.filter(p => Array.isArray(p.workshopIds) && p.workshopIds.includes(w.id)),
+          permissions: spState.permissions.filter(pm => pm.workshopId === w.id),
+          certificates: spState.certificates.filter(c => c.workshopId === w.id)
+        };
+        spDownloadFile(`Semillas_Expediente_${w.code || w.id}_${stamp}.json`, JSON.stringify(dossier, null, 2), 'application/json');
+      },
+      exportParticipantsCSV() {
+        const rows = [['ID', 'Nombre', 'Contacto', 'SesionesAsistidas', 'Producciones']];
+        spState.participants.forEach(p => {
+          rows.push([
+            p.id,
+            `"${String(p.fullName || '').replace(/"/g, '""')}"`,
+            `"${String(p.contact || '').replace(/"/g, '""')}"`,
+            Array.isArray(p.attendanceSessions) ? p.attendanceSessions.length : 0,
+            Number(p.productionsCount || 0)
+          ]);
+        });
+        const stamp = new Date().toISOString().slice(0, 10);
+        spDownloadFile(`Semillas_Participantes_${stamp}.csv`, rows.map(r => r.join(',')).join('\n'), 'text/csv;charset=utf-8');
+      },
+      exportSingleDocWord(docId) {
+        const d = spState.formatsDocs.find(x => x.id === docId);
+        if (!d) return;
+        const stamp = new Date().toISOString().slice(0, 10);
+        const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${spEscape(d.title)}</title></head><body><h1>${spEscape(d.title)}</h1><p><strong>Formato:</strong> ${spEscape(d.templateName)} · <strong>Estado:</strong> ${spEscape(d.docStatus)}</p><p><strong>Autoría:</strong> ${spEscape(d.author || '')}</p><hr/><p>${spEscape(d.content).replace(/\n/g, '<br/>')}</p></body></html>`;
+        spDownloadFile(`Semillas_${d.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${stamp}.doc`, docHtml, 'application/msword');
+      },
+      exportCompilationWord() {
+        const stamp = new Date().toISOString().slice(0, 10);
+        const sections = spState.formatsDocs.map(d => `<h2>${spEscape(d.title)}</h2><p><em>${spEscape(d.templateName)}</em></p><p>${spEscape(d.content).replace(/\n/g, '<br/>')}</p><hr/>`).join('');
+        const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Compilación Semillas de Palabras</title></head><body><h1>${spEscape(spState.projectTitle)}</h1><h3>${spEscape(spState.territorySubtitle)}</h3>${sections || '<p>Compilación generada desde Semillas de Palabras.</p>'}</body></html>`;
+        spDownloadFile(`Semillas_Taller_Creativo_${stamp}_Compilacion.doc`, docHtml, 'application/msword');
+      },
+      importJSONFile(file) {
+        if (!file) return;
+        spSaveState('Respaldo previo a importación');
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            const incoming = parsed.semillas || parsed;
+            if (!incoming || typeof incoming !== 'object') {
+              alert('Archivo JSON inválido: estructura no reconocida.');
+              return;
+            }
+            const mergeById = (currentArr = [], incArr = []) => {
+              const map = new Map();
+              [...currentArr, ...incArr].forEach(item => {
+                if (!item || !item.id) return;
+                const prev = map.get(item.id);
+                if (!prev) {
+                  map.set(item.id, item);
+                } else {
+                  const tPrev = new Date(prev.updatedAt || prev.createdAt || 0).getTime();
+                  const tInc = new Date(item.updatedAt || item.createdAt || 0).getTime();
+                  if (tInc >= tPrev) map.set(item.id, item);
+                }
+              });
+              return Array.from(map.values());
+            };
+            spState.workshops = mergeById(spState.workshops, incoming.workshops);
+            spState.participants = mergeById(spState.participants, incoming.participants);
+            spState.permissions = mergeById(spState.permissions, incoming.permissions);
+            spState.certificates = mergeById(spState.certificates, incoming.certificates);
+            spState.formatsDocs = mergeById(spState.formatsDocs, incoming.formatsDocs);
+            spSaveState('Importación y fusión JSON');
+            spRenderIntoTarget();
+            alert('Respaldo JSON validado e importado sin borrar registros existentes.');
+          } catch (err) {
+            alert('Error al leer el JSON: no se modificó ninguna información existente.');
+          }
+        };
+        reader.readAsText(file);
+      },
+      printCurrentSection() {
+        const printArea = document.getElementById('print-area');
+        const bodyHtml = `
+          <div style="font-family: Georgia, serif; color: #111;">
+            <div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #1F3A2E;padding-bottom:10px;margin-bottom:16px;">
+              <div style="width:52px;height:52px;">${spRenderLogo('w-12 h-12')}</div>
+              <div>
+                <h1 style="margin:0;font-size:18pt;color:#1F3A2E;">${spEscape(spState.projectTitle)}</h1>
+                <div style="font-size:10pt;color:#555;">${spEscape(spState.territorySubtitle)} · ${new Date().toLocaleDateString('es-CO')}</div>
+              </div>
+            </div>
+            <div>${document.getElementById('sp-module-workspace')?.innerHTML || ''}</div>
+          </div>
+        `;
+        if (printArea) {
+          printArea.innerHTML = bodyHtml;
+          printArea.classList.remove('hidden');
+          window.print();
+          setTimeout(() => printArea.classList.add('hidden'), 500);
+        } else {
+          window.print();
+        }
+      }
+    };
+
+    spLoadState();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => spRenderIntoTarget());
+    } else {
+      spRenderIntoTarget();
+    }
+  })();
+</script>
+          <!-- ============================================================================
+     PARCHE ADITIVO SEMILLAS DE PALABRAS #2 (FASES 6 A 9)
+     Sincronización segura con timestamps, control de conflictos, auditoría y exportes.
+     ============================================================================ -->
+<script id="semillas-de-palabras-patch2-js">
+  (() => {
+    const SP2_AUDIT_KEY = 'semillas_audit_log_v1';
+    const SP2_CONFLICT_KEY = 'semillas_sync_conflicts_v1';
+    const SP2_QUEUE_KEY = 'semillas_sync_queue_v1';
+
+    function sp2Now() {
+      return Date.now();
+    }
+
+    function sp2ReadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function sp2WriteJson(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    function sp2RecordAudit(action, detail = {}) {
+      const logs = sp2ReadJson(SP2_AUDIT_KEY, []);
+      logs.unshift({
+        id: `aud_${sp2Now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        ts: sp2Now(),
+        action,
+        detail
+      });
+      sp2WriteJson(SP2_AUDIT_KEY, logs.slice(0, 300));
+    }
+
+    function sp2QueueSync(payload) {
+      const queue = sp2ReadJson(SP2_QUEUE_KEY, []);
+      queue.push({
+        queuedAt: sp2Now(),
+        payload
+      });
+      sp2WriteJson(SP2_QUEUE_KEY, queue.slice(-100));
+    }
+
+    function sp2FlushQueue() {
+      if (!navigator.onLine) return;
+      if (typeof window.sincronizarBitacoraNube !== 'function') return;
+      const queue = sp2ReadJson(SP2_QUEUE_KEY, []);
+      if (!queue.length) return;
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          window.sincronizarBitacoraNube(item.payload);
+          sp2RecordAudit('sync_queue_flushed', { queuedAt: item.queuedAt });
+        } catch (e) {
+          remaining.push(item);
+        }
+      }
+      sp2WriteJson(SP2_QUEUE_KEY, remaining);
+    }
+
+    function sp2DetectConflict(localTs, remoteTs, summary = '') {
+      if (!localTs || !remoteTs) return false;
+      const diffMs = Math.abs(Number(localTs) - Number(remoteTs));
+      if (diffMs > 0 && diffMs < 15000) {
+        const conflicts = sp2ReadJson(SP2_CONFLICT_KEY, []);
+        conflicts.unshift({
+          id: `conf_${sp2Now()}`,
+          detectedAt: new Date().toISOString(),
+          localTs: Number(localTs),
+          remoteTs: Number(remoteTs),
+          summary
+        });
+        sp2WriteJson(SP2_CONFLICT_KEY, conflicts.slice(0, 50));
+        sp2RecordAudit('sync_conflict_detected', { localTs, remoteTs, summary });
+        return true;
+      }
+      return false;
+    }
+
+    function sp2SafeCloudPush(payload) {
+      const stamp = sp2Now();
+      try {
+        localStorage.setItem('lpt_patch_last_local_change', String(stamp));
+      } catch (e) {}
+
+      const enrichedPayload = Object.assign({}, payload, {
+        savedTimestamp: Math.max(Number(payload?.savedTimestamp || 0), stamp),
+        clientApp: 'SEMILLAS_DE_PALABRAS + MI_BITACORA',
+        online: navigator.onLine
+      });
+
+      if (!navigator.onLine) {
+        sp2QueueSync(enrichedPayload);
+        sp2RecordAudit('queued_offline', { stamp });
+        if (window.SemillasApp) {
+          window.SemillasApp.setSyncLabel('Guardado local (sin conexión · en cola)');
+        }
+        return;
+      }
+
+      if (typeof window.sincronizarBitacoraNube === 'function') {
+        try {
+          window.sincronizarBitacoraNube(enrichedPayload);
+          sp2RecordAudit('cloud_sync_dispatched', { stamp });
+          if (window.SemillasApp) {
+            window.SemillasApp.setSyncLabel('Sincronizado con Firebase');
+          }
+        } catch (err) {
+          sp2QueueSync(enrichedPayload);
+          sp2RecordAudit('cloud_sync_error_queued', { stamp, error: String(err?.message || err) });
+          if (window.SemillasApp) {
+            window.SemillasApp.setSyncLabel('Error de red · Reintento pendiente');
+          }
+        }
+      } else {
+        sp2QueueSync(enrichedPayload);
+        if (window.SemillasApp) {
+          window.SemillasApp.setSyncLabel('Guardado local (esperando conexión Firebase)');
+        }
+      }
+    }
+
+    window.addEventListener('online', () => {
+      sp2FlushQueue();
+      sp2RecordAudit('network_online');
+    });
+
+    window.addEventListener('offline', () => {
+      sp2RecordAudit('network_offline');
+      if (window.SemillasApp) {
+        window.SemillasApp.setSyncLabel('Sin conexión · Cambios protegidos en local');
+      }
+    });
+
+    if (window.SemillasApp) {
+      const origSaveAll = window.SemillasApp.saveAllNow;
+      window.SemillasApp.saveAllNow = function () {
+        if (typeof origSaveAll === 'function') origSaveAll.apply(this, arguments);
+        let mirror = null;
+        try {
+          mirror = JSON.parse(localStorage.getItem('mi_bitacora_backup_mirror') || 'null');
+        } catch (e) {}
+        sp2SafeCloudPush({
+          source: 'semillas_patch2',
+          savedTimestamp: sp2Now(),
+          mirrorSnapshot: mirror
+        });
+        sp2RecordAudit('explicit_save_semillas');
+      };
+
+      window.SemillasApp.setSyncLabel = function (text) {
+        const el = document.getElementById('sp-popup-sync-status');
+        if (el) el.textContent = `${text} · ${new Date().toLocaleTimeString('es-CO')}`;
+      };
+
+      window.SemillasApp.exportPDFView = function () {
+        sp2RecordAudit('export_pdf_print');
+        if (typeof this.printCurrentSection === 'function') {
+          this.printCurrentSection();
+        } else {
+          window.print();
+        }
+      };
+
+      window.SemillasApp.getAuditSummary = function () {
+        return {
+          logs: sp2ReadJson(SP2_AUDIT_KEY, []),
+          conflicts: sp2ReadJson(SP2_CONFLICT_KEY, []),
+          queue: sp2ReadJson(SP2_QUEUE_KEY, []),
+          conflictDetectorReady: typeof sp2DetectConflict === 'function'
+        };
+      };
+    }
+
+    sp2RecordAudit('patch2_initialized', { projectId: 'letrasparatodos-311a5' });
+  })();
+</script>
+<!-- ============================================================================
+     PARCHE FINAL SEMILLAS DE PALABRAS (FASES 10, 11 Y 12)
+     Checklist de pruebas, inserción en Google Sites y recuperación segura.
+     ============================================================================ -->
+<script id="semillas-de-palabras-patch-final-js">
+  (() => {
+    const SP_FINAL_CHECKLIST = [
+      'Crear registro (taller, participante, permiso o formato)',
+      'Editar y guardar explícitamente',
+      'Cerrar y reabrir la aplicación / recargar navegador',
+      'Verificar sincronización / cola local y detección de conflictos',
+      'Exportar JSON, CSV y Word (.doc) e importar JSON validado',
+      'Imprimir con logotipo institucional y emitir/validar certificado'
+    ];
+
+    function spFinalRenderPanel() {
+      const target = document.getElementById('sp-module-workspace');
+      if (!target || document.getElementById('sp-final-guide-box')) return;
+
+      const box = document.createElement('div');
+      box.id = 'sp-final-guide-box';
+      box.className = 'mt-5 p-4 rounded-xl border bg-[#FAF7F2] space-y-3 text-xs';
+      box.style.borderColor = 'var(--sp-borde, #DFD6C7)';
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong class="font-editorial text-sm text-[#1F3A2E]">Fases 10–12 · Pruebas, Google Sites y Respaldo Seguro</strong>
+          <button type="button" class="sp-pill-btn py-1 px-2.5" onclick="SemillasFinal.copyIframeSnippet()">Copiar código iframe para Google Sites</button>
+        </div>
+        <p class="text-[#5A5854]">
+          Para insertar en <strong>Google Sites</strong>: en el editor de Google Sites ve a <em>Insertar → Incorporar → Por código</em> y pega el <code>&lt;iframe&gt;</code> apuntando a tu URL publicada de <strong>Semillas de Palabras / MI BITÁCORA</strong>. Antes de restaurar cualquier respaldo, descarga primero un JSON actual.
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-[#2B2D2F]">
+          ${SP_FINAL_CHECKLIST.map(item => `<li>${item}</li>`).join('')}
+        </ul>
+      `;
+      target.parentNode.appendChild(box);
+    }
+
+    window.SemillasFinal = {
+      getIframeSnippet(url = 'https://letrasparatodosoficial-star.github.io/letrasParaTodos/') {
+        return `<iframe src="${url}" title="Semillas de Palabras — Letras Para Todos" style="width:100%;min-height:920px;border:0;border-radius:12px;" loading="lazy" allowfullscreen></iframe>`;
+      },
+      copyIframeSnippet(url) {
+        const snippet = this.getIframeSnippet(url);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(snippet).catch(() => {});
+        }
+        alert('Código iframe listo para Google Sites:\n\n' + snippet);
+      },
+      checklist: SP_FINAL_CHECKLIST
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => setTimeout(spFinalRenderPanel, 250));
+    } else {
+      setTimeout(spFinalRenderPanel, 250);
+    }
+  })();
+</script>          
 </body>
 </html>
