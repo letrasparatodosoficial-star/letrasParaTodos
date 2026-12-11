@@ -20043,6 +20043,668 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       setTimeout(spFinalRenderPanel, 250);
     }
   })();
-</script>          
+</script>
+<!-- === MÓDULO EMERGENTE COMPLETO: LECTURA POR SESIÓN === -->
+<style>
+  #lpt-ses-fab {
+    position: fixed;
+    bottom: 88px;
+    right: 20px;
+    z-index: 9998;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #2c221e;
+    color: #fdfbf7;
+    border: 1px solid #6b5244;
+    border-radius: 999px;
+    padding: 10px 16px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    cursor: pointer;
+    max-width: 340px;
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+  #lpt-ses-fab:hover {
+    transform: translateY(-2px);
+    background: #3d2f29;
+  }
+  #lpt-ses-fab-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 190px;
+  }
+  #lpt-ses-fab-badge {
+    background: #a85532;
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  #lpt-ses-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(24, 19, 16, 0.62);
+    backdrop-filter: blur(2px);
+    z-index: 10000;
+    padding: 16px;
+    overflow-y: auto;
+  }
+  #lpt-ses-dialog {
+    background: #fdfbf7;
+    color: #261e1a;
+    border: 1px solid #dfd5c8;
+    border-radius: 16px;
+    max-width: 820px;
+    margin: 24px auto;
+    padding: 20px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+    font-family: inherit;
+  }
+  .lpt-ses-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid #e8dfd3;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .lpt-ses-head h3 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .lpt-ses-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .lpt-ses-tab {
+    border: 1px solid #d5c8b8;
+    background: #f4eee6;
+    color: #2c221e;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lpt-ses-tab.active {
+    background: #2c221e;
+    color: #fdfbf7;
+    border-color: #2c221e;
+  }
+  .lpt-ses-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .lpt-ses-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .lpt-ses-field label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #493a32;
+  }
+  .lpt-ses-field input,
+  .lpt-ses-field select,
+  .lpt-ses-field textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #d3c6b6;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    background: #fff;
+    color: #261e1a;
+  }
+  .lpt-ses-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #f5efe7;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    margin-bottom: 12px;
+  }
+  .lpt-ses-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .lpt-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .lpt-btn-primary { background: #2c221e; color: #fff; }
+  .lpt-btn-accent { background: #a85532; color: #fff; }
+  .lpt-btn-ghost { background: #ebe3d8; color: #2c221e; }
+
+  .lpt-ses-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    background: #f6f1ea;
+    padding: 10px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .lpt-ses-card {
+    border: 1px solid #e3d9cc;
+    background: #fff;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .lpt-ses-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .lpt-ses-meta {
+    font-size: 12px;
+    color: #65554c;
+    margin-bottom: 6px;
+  }
+  .lpt-ses-status {
+    font-size: 12px;
+    color: #2f6b3c;
+    min-height: 18px;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+</style>
+
+<button id="lpt-ses-fab" type="button" title="Abrir Lectura por Sesión">
+  <span>📖</span>
+  <span id="lpt-ses-fab-title">Obra: Sin seleccionar</span>
+  <span id="lpt-ses-fab-badge">0 ses.</span>
+</button>
+
+<div id="lpt-ses-backdrop" aria-hidden="true">
+  <div id="lpt-ses-dialog" role="dialog" aria-label="Lectura por Sesión">
+    <div class="lpt-ses-head">
+      <h3>📖 Lectura por Sesión · Bitácora Literaria</h3>
+      <button type="button" class="lpt-btn lpt-btn-ghost" id="lpt-ses-close">✕ Cerrar</button>
+    </div>
+
+    <div class="lpt-ses-tabs">
+      <button type="button" class="lpt-ses-tab active" data-tab="form">1. Registrar / Editar Sesión</button>
+      <button type="button" class="lpt-ses-tab" data-tab="list">2. Buscar, Filtrar e Imprimir</button>
+    </div>
+
+    <!-- PESTAÑA 1: FORMULARIO -->
+    <div id="lpt-ses-tab-form">
+      <div class="lpt-ses-link-row">
+        <input type="checkbox" id="lpt-ses-associate-book" checked>
+        <label for="lpt-ses-associate-book" style="margin:0;cursor:pointer;">
+          Asociar explícitamente esta sesión a la obra elegida y sincronizar con mi bitácora
+        </label>
+      </div>
+
+      <div class="lpt-ses-grid">
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-book">Obra (autocompletado de bitácora)</label>
+          <input type="text" id="lpt-ses-book" list="lpt-ses-book-datalist" placeholder="Escribe o elige una obra...">
+          <datalist id="lpt-ses-book-datalist"></datalist>
+        </div>
+
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-number">N.° de sesión</label>
+          <input type="number" id="lpt-ses-number" min="1" placeholder="Ej. 1">
+        </div>
+
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-date">Fecha</label>
+          <input type="date" id="lpt-ses-date">
+        </div>
+
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-pages">Páginas / Capítulo / Avance</label>
+          <input type="text" id="lpt-ses-pages" placeholder="Ej. Págs. 12-40 · Cap. 2">
+        </div>
+
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-rating">Calificación parcial de la sesión (1 a 5)</label>
+          <select id="lpt-ses-rating">
+            <option value="5">★★★★★ (5 / 5)</option>
+            <option value="4">★★★★☆ (4 / 5)</option>
+            <option value="3" selected>★★★☆☆ (3 / 5)</option>
+            <option value="2">★★☆☆☆ (2 / 5)</option>
+            <option value="1">★☆☆☆☆ (1 / 5)</option>
+          </select>
+        </div>
+
+        <div class="lpt-ses-field">
+          <label for="lpt-ses-characters">Personajes clave (separados por coma)</label>
+          <input type="text" id="lpt-ses-characters" placeholder="Ej. Clara, Esteban, Nívea">
+        </div>
+      </div>
+
+      <div class="lpt-ses-field">
+        <label for="lpt-ses-themes">Temas claves y notas de lectura</label>
+        <textarea id="lpt-ses-themes" rows="2" placeholder="Ej. Memoria familiar, realismo mágico, tensiones políticas..."></textarea>
+      </div>
+
+      <div class="lpt-ses-field">
+        <label for="lpt-ses-quotes">Citas textuales (una por línea o separadas)</label>
+        <textarea id="lpt-ses-quotes" rows="2" placeholder="Escribe fragmentos o citas textuales relevantes..."></textarea>
+      </div>
+
+      <div class="lpt-ses-field">
+        <label for="lpt-ses-vocab">Vocabulario nuevo de la sesión → Glosario general (formato: palabra: definición, una por línea)</label>
+        <textarea id="lpt-ses-vocab" rows="2" placeholder="Ej. clarividencia: capacidad de percibir lo oculto&#10;estirpe: raíz o linaje familiar"></textarea>
+      </div>
+
+      <div id="lpt-ses-status" class="lpt-ses-status"></div>
+
+      <div class="lpt-ses-actions">
+        <button type="button" class="lpt-btn lpt-btn-ghost" id="lpt-ses-sync-active">Sincronizar con obra activa</button>
+        <button type="button" class="lpt-btn lpt-btn-ghost" id="lpt-ses-clear">Limpiar</button>
+        <button type="button" class="lpt-btn lpt-btn-primary" id="lpt-ses-save">Guardar sesión</button>
+      </div>
+    </div>
+
+    <!-- PESTAÑA 2: BUSCADOR, FILTROS E IMPRESIÓN -->
+    <div id="lpt-ses-tab-list" style="display:none;">
+      <div class="lpt-ses-filters">
+        <input type="text" id="lpt-flt-book" placeholder="Filtrar por obra...">
+        <input type="number" id="lpt-flt-num" min="1" placeholder="Buscar N.° sesión...">
+        <input type="text" id="lpt-flt-text" placeholder="Buscar cita, tema, personaje o palabra...">
+        <select id="lpt-flt-rating">
+          <option value="0">Calificación: todas</option>
+          <option value="5">5 estrellas</option>
+          <option value="4">4+ estrellas</option>
+          <option value="3">3+ estrellas</option>
+        </select>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="lpt-btn lpt-btn-ghost" id="lpt-sel-all">Seleccionar visibles</button>
+          <button type="button" class="lpt-btn lpt-btn-ghost" id="lpt-sel-none">Deseleccionar</button>
+        </div>
+        <button type="button" class="lpt-btn lpt-btn-accent" id="lpt-print-selected">🖨️ Imprimir seleccionadas</button>
+      </div>
+
+      <div id="lpt-ses-results"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const SESSIONS_KEY = 'lpt_lectura_sesiones_v1';
+  const GLOSSARY_KEY = 'lpt_glosario_general_v1';
+  const ACTIVE_BOOK_KEY = 'lpt_obra_activa';
+
+  const fab = document.getElementById('lpt-ses-fab');
+  const fabTitle = document.getElementById('lpt-ses-fab-title');
+  const fabBadge = document.getElementById('lpt-ses-fab-badge');
+  const backdrop = document.getElementById('lpt-ses-backdrop');
+  const closeBtn = document.getElementById('lpt-ses-close');
+  const statusEl = document.getElementById('lpt-ses-status');
+
+  const bookInput = document.getElementById('lpt-ses-book');
+  const bookDatalist = document.getElementById('lpt-ses-book-datalist');
+  const assocCheckbox = document.getElementById('lpt-ses-associate-book');
+  const numInput = document.getElementById('lpt-ses-number');
+  const dateInput = document.getElementById('lpt-ses-date');
+  const pagesInput = document.getElementById('lpt-ses-pages');
+  const ratingInput = document.getElementById('lpt-ses-rating');
+  const charsInput = document.getElementById('lpt-ses-characters');
+  const themesInput = document.getElementById('lpt-ses-themes');
+  const quotesInput = document.getElementById('lpt-ses-quotes');
+  const vocabInput = document.getElementById('lpt-ses-vocab');
+
+  if (!dateInput.value) {
+    dateInput.value = new Date().toISOString().slice(0, 10);
+  }
+
+  function getSessions() {
+    try {
+      return JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]');
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveSessions(list) {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(list));
+  }
+
+  function getGlossary() {
+    try {
+      return JSON.parse(localStorage.getItem(GLOSSARY_KEY) || '[]');
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveGlossary(list) {
+    localStorage.setItem(GLOSSARY_KEY, JSON.stringify(list));
+  }
+
+  // Recolecta obras conocidas desde storage y del texto visible de la bitácora sin tocar variables internas
+  function collectBooks() {
+    const found = new Set();
+    const savedActive = localStorage.getItem(ACTIVE_BOOK_KEY);
+    if (savedActive && savedActive.trim()) found.add(savedActive.trim());
+
+    getSessions().forEach(s => {
+      if (s.obra && s.obra.trim()) found.add(s.obra.trim());
+    });
+
+    // Busca patrones de "Obra: ..." en el DOM
+    const bodyText = document.body ? document.body.innerText : '';
+    const matches = bodyText.matchAll(/Obra:\s*([^\n\r]+)/gi);
+    for (const m of matches) {
+      const clean = m[1].split('Autor/a:')[0].trim();
+      if (clean && clean.toLowerCase() !== 'sin seleccionar') found.add(clean);
+    }
+
+    // Revisa selectores si existieran
+    document.querySelectorAll('select').forEach(sel => {
+      const idOrName = (sel.id + ' ' + sel.name).toLowerCase();
+      if (idOrName.includes('obra') || idOrName.includes('libro')) {
+        Array.from(sel.options).forEach(opt => {
+          const t = (opt.text || '').trim();
+          if (t && !/seleccionar|todas/i.test(t)) found.add(t);
+        });
+      }
+    });
+
+    return Array.from(found);
+  }
+
+  function refreshDatalistAndFab() {
+    const books = collectBooks();
+    bookDatalist.innerHTML = books.map(b => `<option value="${escapeHtml(b)}"></option>`).join('');
+
+    const currentBook = (bookInput.value || localStorage.getItem(ACTIVE_BOOK_KEY) || '').trim();
+    const sessions = getSessions();
+    const related = currentBook
+      ? sessions.filter(s => (s.obra || '').toLowerCase() === currentBook.toLowerCase())
+      : sessions;
+
+    fabTitle.textContent = currentBook ? `Obra: ${currentBook}` : 'Obra: Sin seleccionar';
+    fabBadge.textContent = `${related.length} ses.`;
+  }
+
+  function syncWithActiveBook() {
+    const books = collectBooks();
+    const active = localStorage.getItem(ACTIVE_BOOK_KEY) || books[0] || '';
+    if (active) {
+      bookInput.value = active;
+      localStorage.setItem(ACTIVE_BOOK_KEY, active);
+      statusEl.textContent = `Sincronizado con: ${active}`;
+    } else {
+      statusEl.textContent = 'No se detectó una obra activa; puedes escribir o elegir una en el campo Obra.';
+    }
+    refreshDatalistAndFab();
+  }
+
+  function parseVocabAndSyncGlossary(rawVocab, obra) {
+    const lines = rawVocab.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const items = [];
+    const glossary = getGlossary();
+
+    lines.forEach(line => {
+      const parts = line.split(':');
+      const term = (parts[0] || '').trim();
+      const definition = parts.slice(1).join(':').trim();
+      if (!term) return;
+
+      const entry = {
+        term,
+        definition: definition || 'Término registrado desde sesión de lectura',
+        obra: obra || 'Sin obra',
+        updatedAt: new Date().toISOString()
+      };
+      items.push(entry);
+
+      const idx = glossary.findIndex(g => (g.term || '').toLowerCase() === term.toLowerCase());
+      if (idx >= 0) {
+        glossary[idx] = { ...glossary[idx], ...entry };
+      } else {
+        glossary.push(entry);
+      }
+    });
+
+    saveGlossary(glossary);
+
+    // Intento no intrusivo si existe un input/contenedor de glosario visible
+    const glossaryHook = document.querySelector('[data-lpt-glossary-sync], #glosario-termino, input[id*="glosario"]');
+    if (glossaryHook && items.length > 0 && glossaryHook.tagName === 'INPUT') {
+      glossaryHook.value = items[items.length - 1].term;
+      glossaryHook.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    return items;
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  document.getElementById('lpt-ses-save').addEventListener('click', () => {
+    const chosenBook = bookInput.value.trim();
+    const associate = assocCheckbox.checked;
+    const obraFinal = associate ? (chosenBook || 'Sin seleccionar') : 'Sin asociar a lectura';
+
+    if (associate && chosenBook) {
+      localStorage.setItem(ACTIVE_BOOK_KEY, chosenBook);
+    }
+
+    const sessionNumber = parseInt(numInput.value, 10) || (getSessions().length + 1);
+    const vocabList = parseVocabAndSyncGlossary(vocabInput.value, obraFinal);
+
+    const record = {
+      id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      associatedToBook: associate,
+      obra: obraFinal,
+      sessionNumber,
+      date: dateInput.value || new Date().toISOString().slice(0, 10),
+      pages: pagesInput.value.trim(),
+      rating: parseInt(ratingInput.value, 10) || 3,
+      characters: charsInput.value.split(',').map(c => c.trim()).filter(Boolean),
+      themes: themesInput.value.trim(),
+      quotes: quotesInput.value.split(/\n+/).map(q => q.trim()).filter(Boolean),
+      vocabulary: vocabList
+    };
+
+    const all = getSessions();
+    all.unshift(record);
+    saveSessions(all);
+
+    statusEl.textContent = `Sesión N.° ${sessionNumber} guardada (${vocabList.length} término(s) enviados al glosario).`;
+    refreshDatalistAndFab();
+    renderSessionsList();
+  });
+
+  document.getElementById('lpt-ses-clear').addEventListener('click', () => {
+    numInput.value = '';
+    pagesInput.value = '';
+    charsInput.value = '';
+    themesInput.value = '';
+    quotesInput.value = '';
+    vocabInput.value = '';
+    statusEl.textContent = 'Campos limpiados.';
+  });
+
+  document.getElementById('lpt-ses-sync-active').addEventListener('click', syncWithActiveBook);
+
+  // Pestañas
+  document.querySelectorAll('.lpt-ses-tab').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      document.querySelectorAll('.lpt-ses-tab').forEach(b => b.classList.remove('active'));
+      tabBtn.classList.add('active');
+      const isForm = tabBtn.dataset.tab === 'form';
+      document.getElementById('lpt-ses-tab-form').style.display = isForm ? 'block' : 'none';
+      document.getElementById('lpt-ses-tab-list').style.display = isForm ? 'none' : 'block';
+      if (!isForm) renderSessionsList();
+    });
+  });
+
+  function getFilteredSessions() {
+    const fBook = document.getElementById('lpt-flt-book').value.trim().toLowerCase();
+    const fNum = document.getElementById('lpt-flt-num').value.trim();
+    const fText = document.getElementById('lpt-flt-text').value.trim().toLowerCase();
+    const fRating = parseInt(document.getElementById('lpt-flt-rating').value, 10) || 0;
+
+    return getSessions().filter(s => {
+      if (fBook && !(s.obra || '').toLowerCase().includes(fBook)) return false;
+      if (fNum && String(s.sessionNumber) !== fNum) return false;
+      if (fRating && (Number(s.rating) || 0) < fRating) return false;
+      if (fText) {
+        const blob = [
+          s.obra,
+          s.pages,
+          s.themes,
+          (s.characters || []).join(' '),
+          (s.quotes || []).join(' '),
+          (s.vocabulary || []).map(v => `${v.term} ${v.definition}`).join(' ')
+        ].join(' ').toLowerCase();
+        if (!blob.includes(fText)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderSessionsList() {
+    const container = document.getElementById('lpt-ses-results');
+    const items = getFilteredSessions();
+
+    if (!items.length) {
+      container.innerHTML = '<p style="font-size:13px;color:#6b5b52;">No hay sesiones que coincidan con el filtro.</p>';
+      return;
+    }
+
+    container.innerHTML = items.map(s => {
+      const stars = '★'.repeat(s.rating || 3) + '☆'.repeat(5 - (s.rating || 3));
+      const vocabText = (s.vocabulary || []).map(v => `${v.term} (${v.definition})`).join('; ');
+      return `
+        <div class="lpt-ses-card" data-session-id="${escapeHtml(s.id)}">
+          <div class="lpt-ses-card-top">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;">
+              <input type="checkbox" class="lpt-ses-pick" value="${escapeHtml(s.id)}" checked>
+              <span>Sesión N.° ${escapeHtml(s.sessionNumber)} · ${escapeHtml(s.obra)}</span>
+            </label>
+            <span>${stars}</span>
+          </div>
+          <div class="lpt-ses-meta">
+            Fecha: ${escapeHtml(s.date)} ${s.pages ? '· Avance: ' + escapeHtml(s.pages) : ''}
+          </div>
+          ${s.characters && s.characters.length ? `<div style="font-size:12.5px;"><strong>Personajes:</strong> ${escapeHtml(s.characters.join(', '))}</div>` : ''}
+          ${s.themes ? `<div style="font-size:12.5px;"><strong>Temas y notas:</strong> ${escapeHtml(s.themes)}</div>` : ''}
+          ${s.quotes && s.quotes.length ? `<div style="font-size:12.5px;"><strong>Citas:</strong> “${escapeHtml(s.quotes.join('” / “'))}”</div>` : ''}
+          ${vocabText ? `<div style="font-size:12.5px;"><strong>Vocabulario:</strong> ${escapeHtml(vocabText)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  ['lpt-flt-book', 'lpt-flt-num', 'lpt-flt-text', 'lpt-flt-rating'].forEach(id => {
+    document.getElementById(id).addEventListener('input', renderSessionsList);
+    document.getElementById(id).addEventListener('change', renderSessionsList);
+  });
+
+  document.getElementById('lpt-sel-all').addEventListener('click', () => {
+    document.querySelectorAll('.lpt-ses-pick').forEach(cb => cb.checked = true);
+  });
+
+  document.getElementById('lpt-sel-none').addEventListener('click', () => {
+    document.querySelectorAll('.lpt-ses-pick').forEach(cb => cb.checked = false);
+  });
+
+  document.getElementById('lpt-print-selected').addEventListener('click', () => {
+    const selectedIds = new Set(
+      Array.from(document.querySelectorAll('.lpt-ses-pick:checked')).map(cb => cb.value)
+    );
+    const toPrint = getSessions().filter(s => selectedIds.has(s.id));
+    if (!toPrint.length) {
+      alert('Selecciona al menos una sesión para imprimir.');
+      return;
+    }
+
+    const win = window.open('', '_blank', 'width=850,height=700');
+    if (!win) return;
+
+    const htmlCards = toPrint.map(s => `
+      <article style="border:1px solid #d6cbbd;border-radius:10px;padding:14px;margin-bottom:14px;page-break-inside:avoid;">
+        <h2 style="margin:0 0 4px 0;font-size:16px;">Sesión N.° ${escapeHtml(s.sessionNumber)} — ${escapeHtml(s.obra)}</h2>
+        <div style="font-size:12px;color:#555;margin-bottom:8px;">
+          Fecha: ${escapeHtml(s.date)} · Calificación: ${escapeHtml(s.rating)}/5 ${s.pages ? '· Avance: ' + escapeHtml(s.pages) : ''}
+        </div>
+        ${s.characters && s.characters.length ? `<p style="margin:4px 0;"><strong>Personajes:</strong> ${escapeHtml(s.characters.join(', '))}</p>` : ''}
+        ${s.themes ? `<p style="margin:4px 0;"><strong>Temas y notas:</strong> ${escapeHtml(s.themes)}</p>` : ''}
+        ${s.quotes && s.quotes.length ? `<p style="margin:4px 0;"><strong>Citas textuales:</strong> ${s.quotes.map(q => `“${escapeHtml(q)}”`).join(' · ')}</p>` : ''}
+        ${s.vocabulary && s.vocabulary.length ? `<p style="margin:4px 0;"><strong>Vocabulario:</strong> ${s.vocabulary.map(v => `${escapeHtml(v.term)}: ${escapeHtml(v.definition)}`).join(' | ')}</p>` : ''}
+      </article>
+    `).join('');
+
+    win.document.write(`
+      <!doctype html>
+      <html lang="es">
+      <head>
+        <meta charset="utf-8">
+        <title>Bitácora de Lectura por Sesión — Impresión</title>
+        <style>body{font-family:Georgia,serif;color:#222;margin:28px;}</style>
+      </head>
+      <body>
+        <h1 style="margin-top:0;">Bitácora de Lectura por Sesión</h1>
+        <p style="font-size:12px;color:#666;">Sesiones seleccionadas: ${toPrint.length}</p>
+        ${htmlCards}
+        <script>window.onload=function(){window.print();};<\/script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  });
+
+  fab.addEventListener('click', () => {
+    refreshDatalistAndFab();
+    backdrop.style.display = 'block';
+  });
+
+  closeBtn.addEventListener('click', () => {
+    backdrop.style.display = 'none';
+  });
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.style.display = 'none';
+  });
+
+  bookInput.addEventListener('input', refreshDatalistAndFab);
+  window.addEventListener('load', refreshDatalistAndFab);
+})();
+</script>  
 </body>
 </html>
