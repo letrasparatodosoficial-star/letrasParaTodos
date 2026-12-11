@@ -18020,5 +18020,449 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   applyLogo();
 })();
 </script>
+  <!-- =====================================================================
+     PARCHE COMPLEMENTARIO FINAL: ESTRUCTURA VISUAL SEMILLAS DE PALABRAS
+     + BOTÓN FLOTANTE QUE DIRECCIONA A SECCIONES (NO ALTERA CÓDIGO PREVIO)
+     ===================================================================== -->
+<style>
+  #lpt-estudio-semillas {
+    --bosque: #1d3b2b;
+    --oliva: #355245;
+    --beige: #efe8dc;
+    --crema: #faf7f2;
+    --calido: #fffdf9;
+    --tinta: #1f2924;
+    --cobre: #8c583a;
+    --dorado: #b88428;
+    --borde: #dfd6c7;
+    margin: 26px auto;
+    max-width: 1180px;
+    background: var(--crema);
+    color: var(--tinta);
+    border: 1px solid var(--borde);
+    border-radius: 18px;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    box-shadow: 0 12px 32px rgba(29, 59, 43, 0.12);
+  }
+  #lpt-estudio-semillas * { box-sizing: border-box; }
+  .lpt-hero-banner {
+    position: relative;
+    padding: 24px 28px;
+    background: linear-gradient(125deg, #162e22 0%, #244736 52%, #593b27 100%);
+    color: #fffdf9;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+  .lpt-hero-title { margin: 0; font-size: clamp(1.45rem, 2.8vw, 2.1rem); letter-spacing: .04em; font-family: Georgia, "Times New Roman", serif; }
+  .lpt-hero-sub { margin: 4px 0 0; font-size: .95rem; opacity: .92; font-style: italic; }
+  .lpt-hero-cita { max-width: 280px; text-align: right; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 1rem; line-height: 1.35; color: #f8ecd2; }
+  .lpt-topbar {
+    background: var(--calido);
+    border-bottom: 1px solid var(--borde);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lpt-brand-mini { display: flex; align-items: center; gap: 10px; }
+  .lpt-logo-slot {
+    width: 44px; height: 44px; border-radius: 10px;
+    border: 1px solid var(--borde); background: #fff;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .lpt-logo-slot img { width: 100%; height: 100%; object-fit: contain; display: none; }
+  .lpt-pill-btn {
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--borde);
+    background: #fff; color: var(--tinta); font-size: .82rem; font-weight: 600; cursor: pointer;
+  }
+  .lpt-pill-btn.primary { background: var(--bosque); color: #fff; border-color: var(--bosque); }
+  .lpt-pill-btn.demo { background: #fff3e6; color: var(--cobre); border-color: #e2c5a8; }
+  .lpt-nav-7 {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px;
+    background: #f5efe4; border-bottom: 1px solid var(--borde);
+  }
+  .lpt-nav-7 button {
+    padding: 7px 11px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--tinta); font-size: .8rem; font-weight: 600; cursor: pointer;
+  }
+  .lpt-nav-7 button.active, .lpt-nav-7 button:hover {
+    background: #fff; border-color: var(--borde); color: var(--bosque);
+  }
+  .lpt-welcome-strip {
+    margin: 14px 20px 0; padding: 10px 16px; border-radius: 999px;
+    background: #fffdf9; border: 1px solid var(--borde);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: .86rem; color: var(--bosque);
+  }
+  .lpt-ruta-box {
+    margin: 16px 20px; padding: 16px; border-radius: 14px;
+    background: var(--calido); border: 1px solid var(--borde);
+  }
+  .lpt-ruta-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .lpt-progress-track { width: 170px; height: 8px; border-radius: 999px; background: #e6decb; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .lpt-progress-fill { height: 100%; background: var(--bosque); transition: width .25s ease; }
+  .lpt-stages-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 8px;
+  }
+  .lpt-stage-card {
+    border: 1px solid var(--borde); border-radius: 10px; padding: 10px;
+    background: #fff; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease;
+  }
+  .lpt-stage-card:hover { transform: translateY(-2px); border-color: var(--bosque); }
+  .lpt-stage-card.selected { border: 2px solid var(--bosque); background: #f3f8f4; }
+  .lpt-stage-top { display: flex; justify-content: space-between; align-items: center; font-size: .72rem; font-weight: 700; margin-bottom: 4px; }
+  .lpt-badge-ok { color: #137333; background: #e6f4ea; padding: 1px 6px; border-radius: 999px; }
+  .lpt-badge-pend { color: var(--cobre); background: #fdeee2; padding: 1px 6px; border-radius: 999px; }
+  .lpt-stage-title { font-size: .8rem; font-weight: 800; color: var(--bosque); }
+  .lpt-stage-sub { font-size: .73rem; color: #556159; margin-top: 2px; }
+  .lpt-section-workspace {
+    margin: 0 20px 18px; padding: 16px; border-radius: 12px;
+    background: #fff; border: 1px solid var(--borde);
+  }
+  .lpt-cierre-card {
+    margin: 0 20px 20px; padding: 18px 20px; border-radius: 14px;
+    background: #fffdf9; border: 1px solid var(--borde);
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  .lpt-cierre-quote { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 1.05rem; color: #3a291e; max-width: 220px; }
+
+  /* Botón flotante con logo que direcciona a sección */
+  #lpt-float-nav-wrap {
+    position: fixed; right: 20px; bottom: 20px; z-index: 10000;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  }
+  #lpt-float-drawer {
+    display: none; width: 280px; background: #fffdf9; color: #1f2924;
+    border: 1px solid #dfd6c7; border-radius: 14px; padding: 12px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .2);
+  }
+  #lpt-float-drawer.open { display: block; }
+  #lpt-float-drawer .lpt-jump-list { display: grid; gap: 5px; max-height: 260px; overflow-y: auto; }
+  #lpt-float-drawer .lpt-jump-btn {
+    padding: 7px 10px; border-radius: 8px; border: 1px solid #e7dfd1;
+    background: #faf7f2; color: #1d3b2b; font-size: .8rem; font-weight: 600;
+    text-align: left; cursor: pointer;
+  }
+  #lpt-float-drawer .lpt-jump-btn:hover { background: #1d3b2b; color: #fff; }
+  #lpt-float-logo-btn {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 2px solid #1d3b2b; background: #fffdf9;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .24);
+    cursor: pointer; padding: 6px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #lpt-float-logo-btn img { width: 100%; height: 100%; object-fit: contain; display: none; }
+</style>
+
+<section id="lpt-estudio-semillas" aria-label="Estudio Semillas de Palabras - Letras para todos">
+  <div class="lpt-hero-banner">
+    <div>
+      <h2 class="lpt-hero-title">SEMILLAS DE PALABRAS</h2>
+      <p class="lpt-hero-sub">Letras para todos · Comuna 8 – Villa Hermosa</p>
+    </div>
+    <div class="lpt-hero-cita">“Leer es sembrar ideas, escribir es hacerlas florecer”</div>
+  </div>
+
+  <div class="lpt-topbar">
+    <div class="lpt-brand-mini">
+      <div class="lpt-logo-slot" title="Logo Letras para Todos">
+        <img id="lpt-vis-logo-img" alt="Logo Letras para Todos">
+        <span id="lpt-vis-logo-txt" style="font-size:.65rem;font-weight:800;color:#1d3b2b;text-align:center;line-height:1.1;">LPT<br>LOGO</span>
+      </div>
+      <div>
+        <div style="font-weight:800;font-size:.92rem;color:#1d3b2b;">SEMILLAS DE PALABRAS</div>
+        <div style="font-size:.76rem;color:#556159;">Letras para todos · Comuna 8 – Villa Hermosa</div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+      <button type="button" id="lpt-btn-prep-taller" class="lpt-pill-btn primary">PREPARAR MI PRÓXIMO TALLER ▾</button>
+      <label style="font-size:.78rem;font-weight:600;display:flex;align-items:center;gap:4px;background:#fff;border:1px solid #dfd6c7;padding:6px 10px;border-radius:999px;">
+        Rol:
+        <select id="lpt-rol-select" style="border:none;background:transparent;font-weight:700;color:#1d3b2b;cursor:pointer;">
+          <option value="Administradora">Administradora</option>
+          <option value="Facilitadora">Facilitadora</option>
+          <option value="Colaboradora">Colaboradora</option>
+          <option value="Consulta">Consulta</option>
+        </select>
+      </label>
+      <button type="button" id="lpt-btn-tablero-8" class="lpt-pill-btn">Tablero (8)</button>
+      <button type="button" id="lpt-btn-demo" class="lpt-pill-btn demo">▶ CONTENIDO DE DEMOSTRACIÓN</button>
+    </div>
+  </div>
+
+  <nav class="lpt-nav-7" aria-label="Secciones principales">
+    <button type="button" data-sec="1" class="active">1. Inicio y presentación del proyecto</button>
+    <button type="button" data-sec="2">2. Planificación general</button>
+    <button type="button" data-sec="3">3. Ruta pedagógica de tres meses</button>
+    <button type="button" data-sec="4">4. Talleres y actividades</button>
+    <button type="button" data-sec="5">5. Banco de lecturas</button>
+    <button type="button" data-sec="6">6. Biblioteca de recursos literarios</button>
+    <button type="button" data-sec="7">7. Informes</button>
+  </nav>
+
+  <div class="lpt-welcome-strip">
+    <span>«¡Bienvenidos a Semillas de Palabras! Aquí cada idea puede convertirse en una historia y cada historia tiene un lugar para crecer.»</span>
+    <button type="button" id="lpt-btn-entiendelo" class="lpt-pill-btn" style="padding:4px 10px;font-size:.76rem;">ⓘ Entiéndelo</button>
+  </div>
+
+  <div class="lpt-ruta-box" id="lpt-ruta-visual">
+    <div class="lpt-ruta-header">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+        <strong style="color:#1d3b2b;">A Ruta visual del proceso (8 etapas)</strong>
+        <span id="lpt-avance-txt" style="font-size:.82rem;font-weight:700;color:#355245;">Avance general: 38%</span>
+        <span class="lpt-progress-track"><span id="lpt-avance-barra" class="lpt-progress-fill" style="width:38%;"></span></span>
+      </div>
+      <span style="font-size:.78rem;color:#556159;">Selecciona una etapa para ver qué está completo, qué falta y abrir su espacio</span>
+    </div>
+    <div class="lpt-stages-grid" id="lpt-stages-grid"></div>
+  </div>
+
+  <div class="lpt-section-workspace" id="lpt-workspace-panel">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+      <div>
+        <h3 id="lpt-ws-title" style="margin:0;font-size:1.05rem;color:#1d3b2b;">1. Inicio y presentación del proyecto</h3>
+        <p id="lpt-ws-desc" style="margin:3px 0 0;font-size:.86rem;color:#4f5d54;">Presentación comunitaria en Comuna 8 – Villa Hermosa, grupo Exploradores de historias (10–13 años) y protección de datos de menores.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;" id="lpt-ws-actions"></div>
+    </div>
+    <div id="lpt-ws-body" style="font-size:.88rem;line-height:1.5;"></div>
+  </div>
+
+  <div class="lpt-cierre-card" id="lpt-cierre-comunitario">
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <div style="width:68px;height:68px;border-radius:50%;background:#efe8dc;border:2px solid #cbbda7;display:flex;align-items:center;justify-content:center;text-align:center;font-family:Georgia,serif;font-style:italic;font-size:.78rem;padding:6px;color:#3a291e;">
+        Leer es vivir otra vida
+      </div>
+      <div>
+        <span style="display:inline-block;background:#1d3b2b;color:#fff;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.04em;">CIERRE COMUNITARIO</span>
+        <h3 style="margin:4px 0 2px;font-size:1.25rem;font-family:Georgia,serif;color:#1d3b2b;">Muestra Final: Celebrando Nuestras Historias</h3>
+        <p style="margin:0 0 10px;font-size:.82rem;color:#556159;">Planeación, programa, lecturas voluntarias, exposición de producciones autorizadas, certificados y compilación digital.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" id="lpt-cierre-cert-btn" style="padding:8px 14px;border-radius:999px;border:none;background:#1d3b2b;color:#fff;font-size:.8rem;font-weight:600;cursor:pointer;">🏆 Certificados de participación</button>
+          <button type="button" id="lpt-cierre-exp-btn" style="padding:8px 14px;border-radius:999px;border:none;background:#b86b35;color:#fff;font-size:.8rem;font-weight:600;cursor:pointer;">⬇ Ver / Exportar compilación autorizada</button>
+        </div>
+      </div>
+    </div>
+    <div class="lpt-cierre-quote">Porque las palabras también construyen comunidad</div>
+  </div>
+</section>
+
+<!-- BOTÓN FLOTANTE QUE DIRECCIONA A SECCIÓN -->
+<div id="lpt-float-nav-wrap" aria-label="Navegación rápida a secciones">
+  <div id="lpt-float-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:.84rem;color:#1d3b2b;">Ir a sección · Semillas</strong>
+      <button type="button" id="lpt-float-close" style="border:none;background:transparent;font-weight:700;cursor:pointer;color:#556159;">✕</button>
+    </div>
+    <div class="lpt-jump-list">
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-estudio-semillas" data-sec="1">1. Inicio y presentación</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-estudio-semillas" data-sec="2">2. Planificación general</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-estudio-semillas" data-sec="3">3. Ruta pedagógica (3 meses)</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-m1-panel">4. Talleres, sesiones y asistencia</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-m1-panel">5. Permisos y uso fotográfico</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-m2-panel">6. Centro de formatos (146)</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-m3-panel">7. Expediente y participantes</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-m3-panel">8. Certificados y buscador</button>
+      <button type="button" class="lpt-jump-btn" data-jump="#lpt-cierre-comunitario">9. Cierre comunitario / Muestra</button>
+    </div>
+  </div>
+  <button type="button" id="lpt-float-logo-btn" title="Ir a sección · Semillas de Palabras">
+    <img id="lpt-float-logo-img" alt="Logo Letras para Todos">
+    <span id="lpt-float-logo-txt" style="font-size:.66rem;font-weight:800;color:#1d3b2b;line-height:1.1;text-align:center;">LPT<br>IR A</span>
+  </button>
+</div>
+
+<script>
+(() => {
+  if (window.LptSemillasEstudioVisual) return;
+
+  const ETAPAS_8 = [
+    { n: "01", titulo: "PLANEAMOS", sub: "En ejecución", listo: true, sec: 2, falta: "Confirmar cronograma de cierre de trimestre." },
+    { n: "02", titulo: "CONVOCAMOS", sub: "En preparación", listo: true, sec: 4, falta: "Difundir convocatoria local en Comuna 8." },
+    { n: "03", titulo: "INSCRIBIMOS", sub: "En ejecución", listo: false, sec: 4, falta: "Completar fichas de participantes y acudientes." },
+    { n: "04", titulo: "AUTORIZAMOS", sub: "En preparación", listo: false, sec: 4, falta: "Registrar permisos de imagen, fotos y publicación." },
+    { n: "05", titulo: "APRENDEMOS", sub: "En preparación", listo: false, sec: 3, falta: "Registrar sesiones y consignas de lectura/escritura." },
+    { n: "06", titulo: "CREAMOS", sub: "Pendiente", listo: true, sec: 6, falta: "Seleccionar borradores autorizados para muestra." },
+    { n: "07", titulo: "COMPARTIMOS", sub: "Pendiente", listo: false, sec: 1, falta: "Definir agenda de lectura voluntaria y muestra." },
+    { n: "08", titulo: "EVALUAMOS", sub: "En preparación", listo: false, sec: 7, falta: "Consolidar informe de asistencia y aprendizajes." }
+  ];
+
+  const SECCIONES_7 = {
+    1: {
+      titulo: "1. Inicio y presentación del proyecto",
+      desc: "Comuna 8 – Villa Hermosa · Letras para todos · Cuidado de menores y construcción comunitaria.",
+      html: "<p><strong>Propósito:</strong> Acompañar procesos de lectura, escritura creativa y expresión comunitaria con criterios claros de cuidado, autorizaciones vigentes y respeto por los procesos de cada participante.</p>"
+    },
+    2: {
+      titulo: "2. Planificación general",
+      desc: "Estructura general de encuentros, ejes formativos, materiales y seguimiento.",
+      html: "<p>Coordina la planeación macro del proceso y enlaza cada sesión con asistencia, materiales y formatos administrativos.</p>"
+    },
+    3: {
+      titulo: "3. Ruta pedagógica de tres meses",
+      desc: "Recorrido trimestral dividido en etapas de exploración, creación y socialización.",
+      html: "<p>Organiza el avance trimestral de <em>Exploradores de historias</em> y demás grupos activos sin perder el ritmo de cada sesión.</p>"
+    },
+    4: {
+      titulo: "4. Talleres y actividades",
+      desc: "Planificación sesión por sesión, asistencia, autorizaciones y uso fotográfico.",
+      html: "<p>Usa los paneles inferiores de <strong>Sesiones y Asistencia</strong>, <strong>Permisos y Uso Fotográfico</strong> y <strong>Expediente de Talleres</strong> para gestionar cada encuentro.</p>"
+    },
+    5: {
+      titulo: "5. Banco de lecturas",
+      desc: "Selección de lecturas, fragmentos, consignas y recursos disparadores.",
+      html: "<p>Registra lecturas base y consignas creativas en el <strong>Centro de Formatos</strong> (categorías <em>Literarios</em> y <em>Escritura creativa</em>).</p>"
+    },
+    6: {
+      titulo: "6. Biblioteca de recursos literarios",
+      desc: "146 formatos organizados: literarios, escritura creativa, académicos, personales, administrativos y permisos.",
+      html: "<p>Accede al catálogo completo de formatos diligenciables, exportables e imprimibles en el panel de <strong>Centro de Formatos</strong>.</p>"
+    },
+    7: {
+      titulo: "7. Informes",
+      desc: "Indicadores en vivo, búsqueda global, certificados y respaldo de datos.",
+      html: "<p>Consulta el tablero consolidado de sesiones, permisos, participantes, formatos y certificados emitidos.</p>"
+    }
+  };
+
+  let etapaSeleccionada = 0;
+
+  function syncLogosFromExisting() {
+    const m4Logo = window.LptSemillasModulo4?.getSnapshot?.()?.puente?.logoDataUrl || "";
+    const existingImg = document.querySelector("#lpt-m4-logo-img[src], img[alt*='Logo' i][src]");
+    const src = m4Logo || (existingImg && existingImg.getAttribute("src")) || "";
+    if (!src) return;
+    ["lpt-vis-logo-img", "lpt-float-logo-img"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) { el.src = src; el.style.display = "block"; }
+    });
+    ["lpt-vis-logo-txt", "lpt-float-logo-txt"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    });
+  }
+
+  function renderStages() {
+    const grid = document.getElementById("lpt-stages-grid");
+    if (!grid) return;
+    const listos = ETAPAS_8.filter((e) => e.listo).length;
+    const pct = Math.round((listos / ETAPAS_8.length) * 100);
+    document.getElementById("lpt-avance-txt").textContent = `Avance general: ${pct}%`;
+    document.getElementById("lpt-avance-barra").style.width = `${pct}%`;
+
+    grid.innerHTML = ETAPAS_8.map((st, idx) => `
+      <button type="button" class="lpt-stage-card ${idx === etapaSeleccionada ? "selected" : ""}" data-stage-idx="${idx}">
+        <div class="lpt-stage-top">
+          <span>${st.n}</span>
+          <span class="${st.listo ? "lpt-badge-ok" : "lpt-badge-pend"}">${st.listo ? "✓ LISTO" : "◐ PEND."}</span>
+        </div>
+        <div class="lpt-stage-title">${st.titulo}</div>
+        <div class="lpt-stage-sub">${st.sub}</div>
+      </button>
+    `).join("");
+
+    grid.querySelectorAll("[data-stage-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        etapaSeleccionada = Number(btn.getAttribute("data-stage-idx"));
+        const st = ETAPAS_8[etapaSeleccionada];
+        renderStages();
+        openSection(st.sec, `Etapa ${st.n} · ${st.titulo}: ${st.falta}`);
+      });
+    });
+  }
+
+  function openSection(num, extraNote = "") {
+    const info = SECCIONES_7[num] || SECCIONES_7[1];
+    document.querySelectorAll("#lpt-estudio-semillas .lpt-nav-7 button").forEach((b) => {
+      b.classList.toggle("active", Number(b.getAttribute("data-sec")) === Number(num));
+    });
+    document.getElementById("lpt-ws-title").textContent = info.titulo;
+    document.getElementById("lpt-ws-desc").textContent = info.desc;
+    document.getElementById("lpt-ws-body").innerHTML =
+      info.html + (extraNote ? `<p style="margin:8px 0 0;padding:8px 12px;background:#faf7f2;border-left:3px solid #8c583a;border-radius:6px;"><strong>Pendiente / Enfoque:</strong> ${extraNote}</p>` : "");
+
+    const actions = document.getElementById("lpt-ws-actions");
+    actions.innerHTML = `
+      <button type="button" class="lpt-pill-btn" onclick="document.getElementById('lpt-m1-panel')?.scrollIntoView({behavior:'smooth'})">Sesiones y Permisos</button>
+      <button type="button" class="lpt-pill-btn" onclick="document.getElementById('lpt-m2-panel')?.scrollIntoView({behavior:'smooth'})">Formatos (146)</button>
+      <button type="button" class="lpt-pill-btn" onclick="document.getElementById('lpt-m3-panel')?.scrollIntoView({behavior:'smooth'})">Expediente y Certificados</button>
+    `;
+  }
+
+  document.querySelectorAll("#lpt-estudio-semillas .lpt-nav-7 button").forEach((btn) => {
+    btn.addEventListener("click", () => openSection(Number(btn.getAttribute("data-sec"))));
+  });
+
+  document.getElementById("lpt-btn-prep-taller")?.addEventListener("click", () => {
+    openSection(4, "Listo para planificar la próxima sesión, registrar asistencia y verificar permisos vigentes.");
+    document.getElementById("lpt-m1-panel")?.scrollIntoView({ behavior: "smooth" });
+  });
+
+  document.getElementById("lpt-btn-tablero-8")?.addEventListener("click", () => {
+    openSection(7, "Resumen de las 8 etapas del proceso y módulos activos.");
+    document.getElementById("lpt-m3-panel")?.scrollIntoView({ behavior: "smooth" });
+  });
+
+  document.getElementById("lpt-btn-entiendelo")?.addEventListener("click", () => {
+    openSection(1, "Cada sección y etapa conecta con tu expediente, formatos y permisos sin borrar lo que ya existe.");
+  });
+
+  document.getElementById("lpt-btn-demo")?.addEventListener("click", () => {
+    openSection(4, "Modo vista previa / demostración activo. Tus datos reales guardados en navegador se conservan intactos.");
+  });
+
+  document.getElementById("lpt-cierre-cert-btn")?.addEventListener("click", () => {
+    document.getElementById("lpt-m3-panel")?.scrollIntoView({ behavior: "smooth" });
+    document.querySelector('[data-m3-tab="certificados"]')?.click();
+  });
+
+  document.getElementById("lpt-cierre-exp-btn")?.addEventListener("click", () => {
+    document.getElementById("m3-export-all-json")?.click() || document.getElementById("lpt-m2-export-json")?.click();
+  });
+
+  // Botón flotante que direcciona a sección
+  const drawer = document.getElementById("lpt-float-drawer");
+  document.getElementById("lpt-float-logo-btn")?.addEventListener("click", () => {
+    drawer?.classList.toggle("open");
+  });
+  document.getElementById("lpt-float-close")?.addEventListener("click", () => {
+    drawer?.classList.remove("open");
+  });
+  document.querySelectorAll("#lpt-float-drawer .lpt-jump-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const secNum = btn.getAttribute("data-sec");
+      if (secNum) openSection(Number(secNum));
+      const selector = btn.getAttribute("data-jump");
+      if (selector) {
+        const el = document.querySelector(selector);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      drawer?.classList.remove("open");
+    });
+  });
+
+  window.LptSemillasEstudioVisual = {
+    irASeccion: (num, targetSelector) => {
+      if (num) openSection(Number(num));
+      if (targetSelector) document.querySelector(targetSelector)?.scrollIntoView({ behavior: "smooth" });
+    },
+    refrescarLogo: syncLogosFromExisting
+  };
+
+  renderStages();
+  openSection(1);
+  syncLogosFromExisting();
+})();
+</script>
 </body>
 </html>
