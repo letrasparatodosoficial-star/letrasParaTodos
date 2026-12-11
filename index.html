@@ -20240,7 +20240,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
 
 <button id="lpt-ses-fab" type="button" title="Abrir Lectura por Sesión">
   <span>📖</span>
-  <span id="lpt-ses-fab-title">Obra: Sin seleccionar</span>
+  <span id="lpt-ses-fab-title">Sesión de lectura</span>
   <span id="lpt-ses-fab-badge">0 ses.</span>
 </button>
 
@@ -20450,7 +20450,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       ? sessions.filter(s => (s.obra || '').toLowerCase() === currentBook.toLowerCase())
       : sessions;
 
-    fabTitle.textContent = currentBook ? `Obra: ${currentBook}` : 'Obra: Sin seleccionar';
+   fabTitle.textContent = 'Sesión de lectura';
     fabBadge.textContent = `${related.length} ses.`;
   }
 
