@@ -319,10 +319,15 @@ section[id*="inicio"],
   background-color: #ffffff;
   border: 1px solid var(--sp-borde);
   border-radius: 16px;
-  box-shadow: 0 3px 12px rgba(30, 36, 33, 0.04);
-/* Ocultar módulo/barra de "Lectura por Sesión" */
-#lpt-sesion-lectura-module {
+ box-shadow: 0 3px 12px rgba(30, 36, 33, 0.04);
+}
+
+/* Ocultar módulo y barra de "Lectura por Sesión" */
+#lpt-sesion-lectura-module,
+#lpt-sesion-lectura-module .lpt-sesion-bar,
+#lpt-sesion-lectura-module #lptToggleSesionBtn {
   display: none !important;
+}
 }</style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
