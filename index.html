@@ -164,7 +164,7 @@
       .no-print { display: none !important; }
     }
   </style>
- <style id="tema-editorial-unificado">
+<style id="tema-editorial-unificado">
   :root {
     --bg-crema: #F7F6F1;
     --bg-tarjeta: #FFFFFF;
@@ -177,47 +177,34 @@
     --borde-editorial: #DCD8CE;
   }
 
-  /* 1. Fondo general y tipografía base */
+  /* Fondo general suave y coherente */
   body,
-  .app-container,
-  main {
+  #main-scroll-container {
     background-color: var(--bg-crema) !important;
     color: var(--texto-principal) !important;
   }
 
-  /* 2. Barra lateral y tarjetas principales */
-  aside,
-  .sidebar,
-  .card,
-  .panel,
-  .module-card,
-  section[class*="card"],
-  div[class*="panel"] {
-    background-color: var(--bg-tarjeta) !important;
-    border: 1px solid var(--borde-editorial) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 2px 10px rgba(29, 53, 40, 0.04) !important;
-  }
-
-  /* 3. Encabezados con jerarquía editorial */
-  h1, h2, h3, .section-title {
-    font-family: Georgia, 'Times New Roman', serif !important;
+  /* Títulos editoriales con verde bosque sin romper tamaños */
+  h1, h2, h3, .font-editorial {
     color: var(--verde-bosque) !important;
-    letter-spacing: -0.01em;
   }
 
-  /* 4. Botones principales y pestañas activas (estilo píldora verde bosque) */
-  button.primary,
-  .btn-primary,
-  button[type="submit"],
+  /* Solo redondear a píldora los botones o pestañas que ya son tipo píldora o pestaña */
   .nav-item.active,
   .tab.active,
-  [aria-selected="true"] {
+  [role="tab"][aria-selected="true"] {
     background-color: var(--verde-bosque) !important;
     color: #FFFFFF !important;
-    border: 1px solid var(--verde-bosque) !important;
-    border-radius: 999px !important;
-    transition: background-color 0.2s ease;
+    border-color: var(--verde-bosque) !important;
+  }
+
+  /* Botones de acción principales */
+  button.primary,
+  .btn-primary,
+  button[type="submit"] {
+    background-color: var(--verde-bosque) !important;
+    color: #FFFFFF !important;
+    border-color: var(--verde-bosque) !important;
   }
 
   button.primary:hover,
@@ -226,23 +213,7 @@
     background-color: var(--verde-hover) !important;
   }
 
-  /* 5. Botones secundarios y píldoras inactivas */
-  button:not(.primary):not([type="submit"]),
-  .btn-secondary,
-  .tab:not(.active) {
-    background-color: var(--bg-tarjeta) !important;
-    color: var(--texto-principal) !important;
-    border: 1px solid var(--borde-editorial) !important;
-    border-radius: 999px !important;
-  }
-
-  button:not(.primary):hover,
-  .tab:not(.active):hover {
-    background-color: var(--bg-suave) !important;
-    border-color: var(--verde-acento) !important;
-  }
-
-  /* 6. Campos de formulario, buscadores y selectores */
+  /* Campos de texto y selectores con borde editorial suave */
   input[type="text"],
   input[type="search"],
   input[type="date"],
@@ -251,9 +222,7 @@
   textarea {
     background-color: var(--bg-tarjeta) !important;
     color: var(--texto-principal) !important;
-    border: 1px solid var(--borde-editorial) !important;
-    border-radius: 12px !important;
-    padding: 0.6rem 0.9rem !important;
+    border-color: var(--borde-editorial) !important;
   }
 
   input:focus,
@@ -264,12 +233,11 @@
     box-shadow: 0 0 0 3px rgba(29, 53, 40, 0.1) !important;
   }
 
-  /* 7. Banners superiores estilo "Semillas de Palabras" */
+  /* Encabezados / banners superiores si existen */
   .hero-banner,
   .module-header {
     background: linear-gradient(135deg, #1D3528 0%, #2C4A39 100%) !important;
     color: #F7F6F1 !important;
-    border-radius: 18px !important;
   }
 
   .hero-banner h1,
@@ -278,7 +246,7 @@
   .module-header h2 {
     color: #FFFFFF !important;
   }
-</style> 
+</style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
 
