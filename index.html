@@ -2378,100 +2378,40 @@ function startNewReadingSession() {
       ];
 
       return `
-       <section class="surface-card p-6 sm:p-8 relative overflow-hidden space-y-5">
-  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-    <div class="flex-1 rounded-2xl overflow-hidden border" style="border-color: var(--border-subtle);">
-      <!-- Banner superior verde -->
-      <div class="p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6"
-           style="background: linear-gradient(135deg, #1D3528 0%, #2C4A39 100%); color: #F7F6F1;">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-widest opacity-80">
-            ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
-          <h2 class="font-editorial text-2xl sm:text-3xl font-bold mt-1" style="color: rgba(18, 34, 25, 0.35);">
-            SEMILLAS DE PALABRAS
-          </h2>
-          <p class="italic text-sm sm:text-base opacity-90 mt-1">
-            Letras para todos · Comuna 8 – Villa Hermosa
-          </p>
-        </div>
-        <blockquote class="font-editorial italic text-lg sm:text-xl md:text-right max-w-md">
-          “Leer es sembrar ideas, escribir es hacerlas florecer”
-        </blockquote>
-      </div>
+        <section class="surface-card p-6 sm:p-8 relative overflow-hidden">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div class="flex items-start sm:items-center gap-4">
+              <div class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-full overflow-hidden border-2 border-dorado shadow-md bg-black">
+                ${getLogoHTML('w-full h-full')}
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-widest text-terracota">
+                  ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                </p>
+                <h2 class="font-editorial text-2xl sm:text-3xl font-bold">
+                  Bienvenido/a, ${escapeHTML(state.settings.userName)}
+                </h2>
+                <p class="text-sm opacity-80 max-w-2xl">${escapeHTML(state.settings.subtitle)}</p>
+                <p class="font-lectura italic text-xs sm:text-sm pt-1 text-bosque dark:text-dorado">
+                  ${escapeHTML(state.settings.personalQuote)}
+                </p>
+              </div>
+            </div>
 
-      <!-- Barra inferior de identidad, botones y pestañas -->
-      <div class="p-4 sm:p-6 space-y-4" style="background-color: var(--bg-card, #ffffff);">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs border" style="border-color: var(--border-subtle);">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#B85D3B]"></span>
-            <span>Logo Letras para Todos (Espacio editable)</span>
-          </span>
-          <div class="w-9 h-9 rounded-full overflow-hidden border border-dorado shrink-0">
-            ${getLogoHTML('w-full h-full')}
+            ${lastDoc ? `
+              <div class="p-4 rounded-xl border shrink-0 md:max-w-xs w-full" style="background-color: var(--bg-muted); border-color: var(--border-subtle);">
+                <div class="text-[11px] font-semibold uppercase tracking-wider opacity-70 flex items-center gap-1.5">
+                  <i data-lucide="clock" class="w-3.5 h-3.5 text-terracota"></i> Último documento trabajado
+                </div>
+                <div class="font-editorial font-bold text-base mt-1 truncate">${escapeHTML(lastDoc.title)}</div>
+                <div class="text-xs opacity-75 mt-0.5">${escapeHTML(getModuleLabel(lastDoc.module))} · ${formatDateHuman(lastDoc.date)}</div>
+                <button onclick="openRecordEditor('${lastDoc.id}')" class="mt-2.5 text-xs font-semibold text-terracota hover:underline flex items-center gap-1">
+                  <span>Continuar escribiendo</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            ` : ''}
           </div>
-          <div>
-            <div class="font-editorial font-bold text-sm">SEMILLAS DE PALABRAS</div>
-            <div class="text-xs opacity-75">Letras para todos · Comuna 8 – Villa Hermosa</div>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2.5">
-          <button onclick="navigateTo('creativo')"
-            class="px-3.5 py-2 rounded-lg text-xs font-semibold border text-[#B85D3B] hover:opacity-90"
-            style="border-color: var(--border-subtle); background-color: var(--bg-muted);">
-            ▶ CONTENIDO DE DEMOSTRACIÓN
-          </button>
-          <button onclick="navigateTo('creativo', 'planificacion_creativa')"
-            class="px-4 py-2 rounded-lg text-xs font-semibold text-white hover:opacity-95"
-            style="background-color: #1D3528;">
-            🌱 PREPARAR MI PRÓXIMO TALLER ▾
-          </button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <select class="px-3 py-1.5 rounded-lg border text-xs font-medium"
-                  style="border-color: var(--border-subtle); background-color: var(--bg-muted);">
-            <option>Rol: Administradora</option>
-            <option>Rol: Facilitador/a</option>
-            <option>Rol: Colaborador/a</option>
-            <option>Rol: Participante</option>
-          </select>
-          <span class="text-xs font-semibold flex items-center gap-1.5">
-            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Tablero (8)
-          </span>
-        </div>
-
-        <div class="flex flex-wrap gap-2 pt-2 border-t" style="border-color: var(--border-subtle);">
-          <button onclick="navigateTo('inicio')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">1. Inicio y presentación</button>
-          <button onclick="navigateTo('creativo', 'proyectos_creativos')" class="px-3.5 py-1.5 rounded-full text-xs font-medium text-white" style="background-color: #1D3528;">2. Talleres y expedientes (0)</button>
-          <button onclick="navigateTo('trayectoria', 'formacion')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">3. Participantes (0)</button>
-          <button onclick="navigateTo('archivo')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">4. Permisos y autorizaciones (0)</button>
-          <button onclick="navigateTo('informes', 'compilador_informes')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">5. Centro de formatos (0)</button>
-          <button onclick="navigateTo('trayectoria', 'proyectos_logros')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">6. Certificados (0)</button>
-          <button onclick="navigateTo('informes')" class="px-3.5 py-1.5 rounded-full text-xs font-medium border" style="border-color: var(--border-subtle);">7. Informes y respaldos</button>
-        </div>
-
-        <p class="text-xs sm:text-sm opacity-80 pt-1">
-          «¡Bienvenidos a Semillas de Palabras! Aquí cada idea puede convertirse en una historia y cada historia tiene un lugar para crecer.»
-        </p>
-      </div>
-    </div>
-
-    ${lastDoc ? `
-      <div class="p-4 rounded-xl border shrink-0 md:max-w-xs w-full" style="background-color: var(--bg-muted); border-color: var(--border-subtle);">
-        <div class="text-[11px] font-semibold uppercase tracking-wider opacity-70 flex items-center gap-1.5">
-          <i data-lucide="clock" class="w-3.5 h-3.5 text-terracota"></i> Último documento trabajado
-        </div>
-        <div class="font-editorial font-bold text-base mt-1 truncate">${escapeHTML(lastDoc.title)}</div>
-        <div class="text-xs opacity-75 mt-0.5">${escapeHTML(getModuleLabel(lastDoc.module))} · ${formatDateHuman(lastDoc.date)}</div>
-        <button onclick="openRecordEditor('${lastDoc.id}')" class="mt-2.5 text-xs font-semibold text-terracota hover:underline flex items-center gap-1">
-          <span>Continuar escribiendo</span> <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-        </button>
-      </div>
-    ` : ''}
-  </div>
-</section>
+        </section>
 
         <section class="space-y-3">
           <div class="flex items-center justify-between">
