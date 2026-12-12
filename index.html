@@ -246,7 +246,81 @@
   .module-header h2 {
     color: #FFFFFF !important;
   }
-</style>
+/* Parche visual puro: Estilo Semillas de Palabras en Inicio (sin alterar funcionalidad ni botones) */
+:root {
+  --sp-crema: #fbf8f3;
+  --sp-arena: #f4efe6;
+  --sp-borde: #e3dacb;
+  --sp-bosque: #1f4d3a;
+  --sp-bosque-hover: #29634b;
+  --sp-ambar: #b86b28;
+  --sp-ambar-bg: #fdf3e7;
+  --sp-tinta: #1e2421;
+  --sp-tinta-suave: #5c6660;
+}
+
+/* Fondo general y tarjetas principales del inicio con aire cálido de taller */
+main,
+section[id*="inicio"],
+.inicio-view,
+.dashboard-inicio {
+  background-color: var(--sp-crema);
+  color: var(--sp-tinta);
+}
+
+/* Tarjeta de bienvenida y bloque de "Último documento trabajado" */
+.bienvenida-card,
+.hero-inicio,
+.ultimo-documento-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8f3e8 100%);
+  border: 1px solid var(--sp-borde);
+  border-left: 5px solid var(--sp-bosque);
+  border-radius: 18px;
+  box-shadow: 0 6px 20px rgba(31, 77, 58, 0.06);
+}
+
+/* Etiquetas o insignias tipo estado (ej. En proceso / Semillas de Palabras) */
+.badge-estado,
+.tag-proceso,
+.pill-estado {
+  background-color: var(--sp-ambar-bg);
+  color: var(--sp-ambar);
+  border: 1px solid #efd2b3;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+/* Botones de accesos rápidos: solo estética al pasar el cursor o reposar */
+.accesos-rapidos button,
+.accesos-rapidos a,
+.acceso-rapido,
+.quick-access-card {
+  background-color: #ffffff;
+  border: 1px solid var(--sp-borde);
+  border-radius: 14px;
+  color: var(--sp-tinta);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.accesos-rapidos button:hover,
+.accesos-rapidos a:hover,
+.acceso-rapido:hover,
+.quick-access-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--sp-bosque-hover);
+  box-shadow: 0 8px 18px rgba(31, 77, 58, 0.08);
+}
+
+/* Bloques inferiores de métricas, actividad reciente, procesos y calendario */
+.stat-card,
+.actividad-reciente-card,
+.procesos-activos-card,
+.calendario-card {
+  background-color: #ffffff;
+  border: 1px solid var(--sp-borde);
+  border-radius: 16px;
+  box-shadow: 0 3px 12px rgba(30, 36, 33, 0.04);
+}</style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
 
