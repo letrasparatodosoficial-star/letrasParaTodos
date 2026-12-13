@@ -21098,6 +21098,238 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     observador.observe(objetivo, { childList: true, subtree: true });
   });
 })();
-</script>  
+</script>
+    <script id="parche-lectura-sesion-modal-crud-sync">
+(function () {
+  if (window.__lptModalLecturaSesionListo) return;
+  window.__lptModalLecturaSesionListo = true;
+
+  const CLAVES_LOCALES = [
+    'lpt_sesiones_lectura_persistentes_v1',
+    'lpt_sync_sesiones_rtdb_v2',
+    'lpt_mibitacora_sesiones_v1'
+  ];
+  const RUTA_RTDB = 'bitacoras/marli_bitacora_principal/lecturaPorSesion';
+
+  let bloqueandoSync = false;
+
+  function obtenerColeccionSesiones() {
+    for (const clave of CLAVES_LOCALES) {
+      try {
+        const raw = localStorage.getItem(clave);
+        if (!raw) continue;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data)) return { clave, items: data, envoltorio: null };
+        if (data && Array.isArray(data.sesiones)) {
+          return { clave, items: data.sesiones, envoltorio: data };
+        }
+        if (data && Array.isArray(data.items)) {
+          return { clave, items: data.items, envoltorio: data };
+        }
+      } catch (_) {}
+    }
+    return { clave: 'lpt_sesiones_lectura_persistentes_v1', items: [], envoltorio: null };
+  }
+
+  function sincronizarEstado(estado) {
+    bloqueandoSync = true;
+    try {
+      const payload = estado.envoltorio ? estado.envoltorio : estado.items;
+      Storage.prototype.setItem.call(localStorage, estado.clave, JSON.stringify(payload));
+
+      if (typeof aplicarRemotoEnDispositivo === 'function') {
+        try {
+          aplicarRemotoEnDispositivo({
+            lptSesionLecturaPersistente: {
+              sesiones: estado.items,
+              updatedAt: Date.now()
+            }
+          });
+        } catch (_) {}
+      }
+
+      if (typeof firebase !== 'undefined' && firebase.database) {
+        firebase.database().ref(RUTA_RTDB).set({
+          sesiones: estado.items,
+          updatedAt: Date.now()
+        }).catch(() => {});
+      }
+    } finally {
+      setTimeout(() => {
+        bloqueandoSync = false;
+        decorarTarjetasModal();
+      }, 300);
+    }
+  }
+
+  function imprimirTarjetaElemento(tarjeta) {
+    const htmlTarjeta = tarjeta ? tarjeta.outerHTML : '';
+    if (!htmlTarjeta) return;
+
+    const win = window.open('', '_blank', 'width=860,height=680');
+    if (!win) {
+      window.print();
+      return;
+    }
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html lang="es">
+      <head>
+        <meta charset="UTF-8" />
+        <title>Imprimir sesión de lectura</title>
+        <style>
+          body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #1c1917; }
+          .lpt-modal-acciones-extra { display: none !important; }
+          .tarjeta-impresion { border: 1px solid #d6d3d1; border-radius: 12px; padding: 16px; }
+        </style>
+      </head>
+      <body>
+        <div class="tarjeta-impresion">${htmlTarjeta}</div>
+        <script>
+          window.onload = function () {
+            window.print();
+            window.onafterprint = function () { window.close(); };
+          };
+        <\/script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  }
+
+  window.lptEditarSesionModal = function (indice) {
+    const estado = obtenerColeccionSesiones();
+    if (!estado.items[indice]) return;
+
+    const sesion = estado.items[indice];
+    const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
+    const avanceActual = sesion.avance || sesion.paginas || '';
+    const notasActual = sesion.notas || sesion.temas || sesion.sintesis || '';
+
+    const nuevaObra = prompt('Editar obra / título:', obraActual);
+    if (nuevaObra === null) return;
+    const nuevoAvance = prompt('Editar avance / páginas:', avanceActual);
+    if (nuevoAvance === null) return;
+    const nuevasNotas = prompt('Editar temas / personajes / notas:', notasActual);
+    if (nuevasNotas === null) return;
+
+    if ('obra' in sesion || !('titulo' in sesion)) sesion.obra = nuevaObra;
+    if ('titulo' in sesion) sesion.titulo = nuevaObra;
+    if ('avance' in sesion || !('paginas' in sesion)) sesion.avance = nuevoAvance;
+    if ('paginas' in sesion) sesion.paginas = nuevoAvance;
+    if ('notas' in sesion || !('temas' in sesion)) sesion.notas = nuevasNotas;
+    if ('temas' in sesion) sesion.temas = nuevasNotas;
+
+    sesion.updatedAt = Date.now();
+    sincronizarEstado(estado);
+  };
+
+  window.lptEliminarSesionModal = function (indice) {
+    const estado = obtenerColeccionSesiones();
+    if (!estado.items[indice]) return;
+
+    const etiqueta = estado.items[indice]?.obra || estado.items[indice]?.titulo || `Sesión #${indice + 1}`;
+    if (!confirm(`¿Eliminar "${etiqueta}"?`)) return;
+
+    estado.items.splice(indice, 1);
+    sincronizarEstado(estado);
+  };
+
+  window.lptImprimirSesionModal = function (btnEl) {
+    const tarjeta = btnEl ? btnEl.closest('[data-session-id], .lpt-sesion-card, .session-card, .card, li, article, div') : null;
+    imprimirTarjetaElemento(tarjeta);
+  };
+
+  function localizarTarjetasEnModal() {
+    const candidatos = Array.from(document.querySelectorAll('div, article, li'));
+    return candidatos.filter((el) => {
+      if (el.closest('.lpt-modal-acciones-extra')) return false;
+      const texto = (el.textContent || '');
+      const tieneEncabezadoSesion = /Sesión\s*N\.º/i.test(texto) || /Avance:/i.test(texto);
+      const tieneCheckbox = !!el.querySelector('input[type="checkbox"]');
+      const esContenedorGrande = texto.includes('Seleccionar visibles') && texto.includes('Imprimir seleccionadas');
+      return tieneEncabezadoSesion && tieneCheckbox && !esContenedorGrande;
+    });
+  }
+
+  function decorarTarjetasModal() {
+    if (bloqueandoSync) return;
+    const tarjetas = localizarTarjetasEnModal();
+
+    tarjetas.forEach((tarjeta, idx) => {
+      if (tarjeta.querySelector('.lpt-modal-acciones-extra')) return;
+
+      const barra = document.createElement('div');
+      barra.className = 'lpt-modal-acciones-extra flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-stone-200';
+      barra.innerHTML = `
+        <button type="button" onclick="lptEditarSesionModal(${idx})"
+          class="px-2.5 py-1 text-xs font-medium rounded border border-stone-300 bg-white hover:bg-stone-100">
+          Editar
+        </button>
+        <button type="button" onclick="lptEliminarSesionModal(${idx})"
+          class="px-2.5 py-1 text-xs font-medium rounded border border-red-200 bg-red-50 text-red-700 hover:bg-red-100">
+          Eliminar
+        </button>
+        <button type="button" onclick="lptImprimirSesionModal(this)"
+          class="px-2.5 py-1 text-xs font-medium rounded border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100">
+          Imprimir
+        </button>
+      `;
+      tarjeta.appendChild(barra);
+    });
+  }
+
+  function escucharNube() {
+    if (typeof firebase === 'undefined' || !firebase.database) {
+      setTimeout(escucharNube, 1500);
+      return;
+    }
+
+    const ref = firebase.database().ref(RUTA_RTDB);
+    ref.on('value', (snap) => {
+      if (bloqueandoSync) return;
+      const rem = snap.val();
+      if (!rem || !Array.isArray(rem.sesiones)) return;
+
+      const estado = obtenerColeccionSesiones();
+      if (JSON.stringify(estado.items) !== JSON.stringify(rem.sesiones)) {
+        bloqueandoSync = true;
+        try {
+          if (estado.envoltorio) estado.envoltorio.sesiones = rem.sesiones;
+          Storage.prototype.setItem.call(
+            localStorage,
+            estado.clave,
+            JSON.stringify(estado.envoltorio ? estado.envoltorio : rem.sesiones)
+          );
+          if (typeof aplicarRemotoEnDispositivo === 'function') {
+            try {
+              aplicarRemotoEnDispositivo({ lptSesionLecturaPersistente: rem });
+            } catch (_) {}
+          }
+        } finally {
+          setTimeout(() => {
+            bloqueandoSync = false;
+            decorarTarjetasModal();
+          }, 300);
+        }
+      }
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    decorarTarjetasModal();
+    escucharNube();
+
+    const obs = new MutationObserver(() => {
+      if (!bloqueandoSync) {
+        clearTimeout(obs._timer);
+        obs._timer = setTimeout(decorarTarjetasModal, 120);
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  });
+})();
+</script>
 </body>
 </html>
