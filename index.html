@@ -20870,6 +20870,232 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   bookInput.addEventListener('input', refreshDatalistAndFab);
   window.addEventListener('load', refreshDatalistAndFab);
 })();
+</script>
+<script id="parche-limpio-sesion-lectura-crud-sync">
+(function () {
+  if (window.__lptParcheSesionLecturaLimpio) return;
+  window.__lptParcheSesionLecturaLimpio = true;
+
+  const CLAVES_SESION = [
+    'lpt_mibitacora_sesiones_v1',
+    'lpt_sesiones_lectura_persistentes_v1',
+    'lpt_sync_sesiones_rtdb_v2'
+  ];
+  const RUTA_NUBE = 'bitacoras/marli_bitacora_principal/sesionLecturaItems';
+
+  let pausarSync = false;
+  let timerSubida = null;
+
+  function leerAlmacenSesiones() {
+    for (const clave of CLAVES_SESION) {
+      try {
+        const raw = localStorage.getItem(clave);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return { clave, lista: parsed, envoltorio: null };
+        }
+        if (parsed && Array.isArray(parsed.sesiones)) {
+          return { clave, lista: parsed.sesiones, envoltorio: parsed };
+        }
+      } catch (_) {}
+    }
+    return { clave: 'lpt_mibitacora_sesiones_v1', lista: [], envoltorio: null };
+  }
+
+  function asegurarIds(lista) {
+    let cambiado = false;
+    lista.forEach((item, idx) => {
+      if (item && typeof item === 'object' && !item.id) {
+        item.id = `ses_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+        cambiado = true;
+      }
+    });
+    return cambiado;
+  }
+
+  function guardarLocalYSincronizar(estado) {
+    asegurarIds(estado.lista);
+    pausarSync = true;
+    try {
+      const salida = estado.envoltorio ? estado.envoltorio : estado.lista;
+      const rawSetItem = Storage.prototype.setItem;
+      rawSetItem.call(localStorage, estado.clave, JSON.stringify(salida));
+
+      if (typeof aplicarRemotoEnDispositivo === 'function') {
+        try {
+          aplicarRemotoEnDispositivo({
+            lptSesionLecturaPersistente: {
+              sesiones: estado.lista,
+              updatedAt: Date.now()
+            }
+          });
+        } catch (_) {}
+      }
+
+      clearTimeout(timerSubida);
+      timerSubida = setTimeout(() => {
+        if (typeof firebase !== 'undefined' && firebase.database) {
+          firebase.database().ref(RUTA_NUBE).set({
+            sesiones: estado.lista,
+            updatedAt: Date.now()
+          }).catch(() => {});
+        }
+      }, 250);
+    } finally {
+      setTimeout(() => {
+        pausarSync = false;
+        inyectarAccionesEnSesiones();
+      }, 350);
+    }
+  }
+
+  window.lptEditarSesionLimpia = function (idSesion) {
+    const estado = leerAlmacenSesiones();
+    asegurarIds(estado.lista);
+
+    const idx = estado.lista.findIndex((item, i) => String(item?.id ?? i) === String(idSesion));
+    if (idx === -1) return;
+
+    const sesion = estado.lista[idx];
+
+    // Si existe la función nativa de cargar en el formulario, la invocamos primero
+    if (typeof cargarSesionEnFormulario === 'function') {
+      try {
+        cargarSesionEnFormulario(sesion, idx);
+        const panel = document.getElementById('lptSesionPanel');
+        if (panel && panel.hasAttribute('hidden')) panel.removeAttribute('hidden');
+        const tabRegistro = document.querySelector('[data-lpt-tab="tab-registro"], [data-tab="tab-registro"]');
+        if (tabRegistro && typeof tabRegistro.click === 'function') tabRegistro.click();
+      } catch (_) {}
+    }
+
+    const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
+    const avanceActual = sesion.avance || sesion.paginas || sesion.tramo || '';
+    const notasActual = sesion.notas || sesion.sintesis || sesion.temas || '';
+
+    const nuevaObra = prompt('Editar obra / título de la sesión:', obraActual);
+    if (nuevaObra === null) return;
+    const nuevoAvance = prompt('Editar avance / páginas / tramo:', avanceActual);
+    if (nuevoAvance === null) return;
+    const nuevasNotas = prompt('Editar síntesis / temas / notas:', notasActual);
+    if (nuevasNotas === null) return;
+
+    if ('obra' in sesion || !('titulo' in sesion)) sesion.obra = nuevaObra;
+    if ('titulo' in sesion) sesion.titulo = nuevaObra;
+    if ('avance' in sesion || !('paginas' in sesion)) sesion.avance = nuevoAvance;
+    if ('paginas' in sesion) sesion.paginas = nuevoAvance;
+    if ('notas' in sesion || !('sintesis' in sesion)) sesion.notas = nuevasNotas;
+    if ('sintesis' in sesion) sesion.sintesis = nuevasNotas;
+
+    sesion.updatedAt = Date.now();
+    guardarLocalYSincronizar(estado);
+  };
+
+  window.lptEliminarSesionLimpia = function (idSesion) {
+    const estado = leerAlmacenSesiones();
+    asegurarIds(estado.lista);
+
+    const idx = estado.lista.findIndex((item, i) => String(item?.id ?? i) === String(idSesion));
+    if (idx === -1) return;
+
+    const nombre = estado.lista[idx]?.obra || estado.lista[idx]?.titulo || `Sesión #${idx + 1}`;
+    if (!confirm(`¿Eliminar la sesión "${nombre}"?`)) return;
+
+    estado.lista.splice(idx, 1);
+    guardarLocalYSincronizar(estado);
+  };
+
+  function inyectarAccionesEnSesiones() {
+    if (pausarSync) return;
+    const contenedor =
+      document.getElementById('lptHistorialLista') ||
+      document.getElementById('lpt-sesion-lectura-module') ||
+      document.body;
+
+    const tarjetas = contenedor.querySelectorAll(
+      '[data-session-item], .lpt-session-item, .lpt-saved-session, .lpt-historial-item'
+    );
+
+    const estado = leerAlmacenSesiones();
+    asegurarIds(estado.lista);
+
+    tarjetas.forEach((nodo, idx) => {
+      if (nodo.querySelector('.lpt-acciones-sesion-limpias')) return;
+      const idAtributo = nodo.getAttribute('data-session-id');
+      const idFallback = estado.lista[idx]?.id ?? idx;
+      const idFinal = String(idAtributo || idFallback).replace(/'/g, "\\'");
+
+      const barra = document.createElement('div');
+      barra.className = 'lpt-acciones-sesion-limpias flex items-center gap-2 mt-2 pt-2 border-t border-stone-200';
+      barra.innerHTML = `
+        <button type="button" onclick="lptEditarSesionLimpia('${idFinal}')"
+          class="px-2.5 py-1 text-xs font-medium rounded-lg border border-stone-300 bg-white hover:bg-stone-100">
+          Editar
+        </button>
+        <button type="button" onclick="lptEliminarSesionLimpia('${idFinal}')"
+          class="px-2.5 py-1 text-xs font-medium rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100">
+          Eliminar
+        </button>
+      `;
+      nodo.appendChild(barra);
+    });
+  }
+
+  function iniciarSincronizacionFirebase() {
+    if (typeof firebase === 'undefined' || !firebase.database) {
+      setTimeout(iniciarSincronizacionFirebase, 1500);
+      return;
+    }
+
+    const ref = firebase.database().ref(RUTA_NUBE);
+    ref.on('value', (snap) => {
+      if (pausarSync) return;
+      const rem = snap.val();
+      if (!rem || !Array.isArray(rem.sesiones)) return;
+
+      const estado = leerAlmacenSesiones();
+      if (JSON.stringify(estado.lista) !== JSON.stringify(rem.sesiones)) {
+        pausarSync = true;
+        try {
+          if (estado.envoltorio) {
+            estado.envoltorio.sesiones = rem.sesiones;
+          }
+          const rawSetItem = Storage.prototype.setItem;
+          rawSetItem.call(
+            localStorage,
+            estado.clave,
+            JSON.stringify(estado.envoltorio ? estado.envoltorio : rem.sesiones)
+          );
+          if (typeof aplicarRemotoEnDispositivo === 'function') {
+            try {
+              aplicarRemotoEnDispositivo({ lptSesionLecturaPersistente: rem });
+            } catch (_) {}
+          }
+        } finally {
+          setTimeout(() => {
+            pausarSync = false;
+            inyectarAccionesEnSesiones();
+          }, 350);
+        }
+      }
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    inyectarAccionesEnSesiones();
+    iniciarSincronizacionFirebase();
+
+    const objetivo = document.getElementById('lpt-sesion-lectura-module') || document.body;
+    const observador = new MutationObserver(() => {
+      if (!pausarSync) {
+        clearTimeout(observador._t);
+        observador._t = setTimeout(inyectarAccionesEnSesiones, 120);
+      }
+    });
+    observador.observe(objetivo, { childList: true, subtree: true });
+  });
+})();
 </script>  
 </body>
 </html>
