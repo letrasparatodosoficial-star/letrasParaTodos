@@ -21348,13 +21348,17 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   if (window.__lptParcheLecturaActivo) return;
   window.__lptParcheLecturaActivo = true;
 
+  function lptNormalizarTexto(v) {
+    return String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
   function lptClaveUnicaSesion(s, fallbackIdx) {
     if (!s || typeof s !== 'object') return 'idx_' + fallbackIdx;
     if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
       return 'id_' + String(s.id).trim();
     }
     const num = String(s.sessionNumber ?? s.numero ?? s.num ?? '').trim();
-    const obra = String(s.obra ?? s.titulo ?? s.libro ?? '').trim().toLowerCase();
+    const obra = lptNormalizarTexto(s.obra ?? s.titulo ?? s.libro ?? s.title);
     const fecha = String(s.date ?? s.fecha ?? '').trim();
     const avance = String(s.avance ?? s.pages ?? s.paginas ?? '').trim();
     return `${num}|${obra}|${fecha}|${avance}`;
@@ -21374,6 +21378,23 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return limpias;
   }
 
+  function lptExtraerArregloDeRemoto(val) {
+    if (!val) return null;
+    if (Array.isArray(val)) return lptDeduplicarSesiones(val);
+    if (typeof val === 'object') {
+      if (Array.isArray(val.sesiones)) return lptDeduplicarSesiones(val.sesiones);
+      if (Array.isArray(val.items)) return lptDeduplicarSesiones(val.items);
+      if (val.lptSessionLecturaPersistente) {
+        return lptExtraerArregloDeRemoto(val.lptSessionLecturaPersistente);
+      }
+      if (val.sesiones && typeof val.sesiones === 'object') {
+        const arr = Object.values(val.sesiones).filter((x) => x && typeof x === 'object');
+        if (arr.length) return lptDeduplicarSesiones(arr);
+      }
+    }
+    return null;
+  }
+
   function lptLeerSesiones() {
     if (typeof getSessions === 'function') {
       try {
@@ -21385,12 +21406,38 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       const raw = localStorage.getItem('lpt_lectura_sesiones_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return lptDeduplicarSesiones(parsed);
-        if (parsed && Array.isArray(parsed.sesiones)) return lptDeduplicarSesiones(parsed.sesiones);
-        if (parsed && Array.isArray(parsed.items)) return lptDeduplicarSesiones(parsed.items);
+        const arr = lptExtraerArregloDeRemoto(parsed);
+        if (arr) return arr;
       }
     } catch (_) {}
     return [];
+  }
+
+  function lptActualizarConteoSesiones() {
+    const sesiones = lptLeerSesiones();
+    const total = sesiones.length;
+
+    if (typeof refreshDatalistAndFab === 'function') {
+      try { refreshDatalistAndFab(); } catch (_) {}
+    }
+
+    document.querySelectorAll('button, a, span, div').forEach((el) => {
+      if (el.children.length > 3) return;
+      const txt = (el.textContent || '').trim();
+      if (/sesión de lectura/i.test(txt) && /\d+\s*ses\.?/i.test(txt)) {
+        const nodoTexto = Array.from(el.childNodes).find(
+          (n) => n.nodeType === 3 && /\d+\s*ses\.?/i.test(n.textContent || '')
+        );
+        if (nodoTexto) {
+          nodoTexto.textContent = nodoTexto.textContent.replace(/\d+\s*ses\.?/i, `${total} ses.`);
+        } else {
+          const badge = Array.from(el.querySelectorAll('span')).find((sp) =>
+            /^\d+\s*ses\.?$/i.test((sp.textContent || '').trim())
+          );
+          if (badge) badge.textContent = `${total} ses.`;
+        }
+      }
+    });
   }
 
   let lptGuardandoAhora = false;
@@ -21419,7 +21466,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
           const liberar = () => {
             setTimeout(() => {
               if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
-            }, 250);
+            }, 300);
           };
           if (prom && typeof prom.finally === 'function') prom.finally(liberar);
           else if (prom && typeof prom.then === 'function') prom.then(liberar, liberar);
@@ -21429,18 +21476,17 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
         }
       }
 
-      if (typeof refreshDatalistAndFab === 'function') {
-        try { refreshDatalistAndFab(); } catch (_) {}
-      }
       if (typeof renderSessionsList === 'function') {
         try { renderSessionsList(); } catch (_) {}
       }
+
+      lptActualizarConteoSesiones();
 
       document.querySelectorAll('.lpt-acciones-cuatro-botones').forEach((b) => b.remove());
       if (typeof lptInyectarBotonesTarjetaSesion === 'function') {
         setTimeout(() => {
           try { lptInyectarBotonesTarjetaSesion(); } catch (_) {}
-        }, 100);
+        }, 120);
       }
     } finally {
       setTimeout(() => {
@@ -21449,28 +21495,33 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }
 
-  function lptResolverIndiceTarjeta(btn, lista) {
-    const tarjeta = btn ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div') : null;
-    if (tarjeta) {
-      const idxAttr = tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index;
-      if (idxAttr !== undefined && idxAttr !== null && idxAttr !== '') {
-        const n = Number(idxAttr);
-        if (!Number.isNaN(n) && lista[n]) return n;
-      }
-      const idAttr = tarjeta.dataset.sessionId;
-      if (idAttr) {
-        const foundById = lista.findIndex((x) => x && String(x.id) === String(idAttr));
-        if (foundById !== -1) return foundById;
-      }
-      const textoTarjeta = (tarjeta.textContent || '').toLowerCase();
-      const foundByText = lista.findIndex((x) => {
-        if (!x) return false;
-        const obra = String(x.obra || x.titulo || '').trim().toLowerCase();
-        return obra && textoTarjeta.includes(obra);
-      });
-      if (foundByText !== -1) return foundByText;
-    }
-    return lista.length ? 0 : -1;
+  function lptDescargarDesdeNubeSiHayCambios() {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
+    try {
+      firebase.database().ref(RUTA_RTDB).once('value').then((snap) => {
+        const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+        const remotas = lptExtraerArregloDeRemoto(val);
+        if (!remotas) return;
+
+        const locales = lptLeerSesiones();
+        const remJson = JSON.stringify(remotas);
+        const locJson = JSON.stringify(locales);
+
+        if (remJson !== locJson && remotas.length > 0) {
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+          if (typeof saveSessions === 'function') {
+            try { saveSessions(remotas); } catch (_) {}
+          }
+          try {
+            Storage.prototype.setItem.call(localStorage, 'lpt_lectura_sesiones_v1', remJson);
+          } catch (_) {}
+          if (typeof renderSessionsList === 'function') {
+            try { renderSessionsList(); } catch (_) {}
+          }
+        }
+        lptActualizarConteoSesiones();
+      }).catch(() => {});
+    } catch (_) {}
   }
 
   function lptObtenerLogoHTML() {
@@ -21486,40 +21537,141 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
   }
 
-  function lptImprimirSesionConLogo(btn, lista) {
-    const idx = lptResolverIndiceTarjeta(btn, lista);
-    const sesion = idx >= 0 ? lista[idx] : null;
-    const tarjeta = btn ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, article, section') : null;
+  function lptObtenerObraActivaEnBitacora() {
+    const heading = document.querySelector('#view-root h2, #main-scroll-container h2');
+    const tituloDom = heading ? (heading.textContent || '').trim() : '';
+    if (tituloDom && !/^mi bitácora$/i.test(tituloDom)) {
+      return tituloDom;
+    }
+    const sesiones = lptLeerSesiones();
+    if (sesiones.length) {
+      return sesiones[0].obra || sesiones[0].titulo || sesiones[0].libro || 'Obra en lectura';
+    }
+    return tituloDom || 'Bitácora de lectura';
+  }
 
-    const obra = sesion ? (sesion.obra || sesion.titulo || sesion.libro || 'Sesión de lectura') : 'Sesión de lectura';
-    const num = sesion ? (sesion.sessionNumber ?? sesion.numero ?? sesion.num ?? (idx + 1)) : '';
-    const fecha = sesion ? (sesion.date || sesion.fecha || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10);
-    const avance = sesion ? (sesion.avance || sesion.pages || sesion.paginas || '') : '';
-    const personajes = sesion ? (sesion.characters || sesion.personajes || '') : '';
-    const citas = sesion ? (sesion.quotes || sesion.citas || '') : '';
-    const notas = sesion ? (sesion.notas || sesion.themes || sesion.temas || '') : '';
-    const calificacion = sesion ? (sesion.rating || sesion.calificacion || '') : '';
+  function lptObtenerRegistrosBitacoraDeObra(nombreObra) {
+    const objetivoNorm = lptNormalizarTexto(nombreObra);
+    const coincidencias = [];
+    try {
+      const fuentes = [];
+      if (typeof state !== 'undefined' && state) {
+        if (Array.isArray(state.records)) fuentes.push(...state.records);
+        if (Array.isArray(state.entries)) fuentes.push(...state.entries);
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === 'lpt_lectura_sesiones_v1') continue;
+        const raw = localStorage.getItem(k);
+        if (!raw || raw.length > 2500000) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            fuentes.push(...parsed);
+          } else if (parsed && typeof parsed === 'object') {
+            ['records', 'entries', 'items', 'data'].forEach((prop) => {
+              if (Array.isArray(parsed[prop])) fuentes.push(...parsed[prop]);
+            });
+          }
+        } catch (_) {}
+      }
 
-    const bloqueDatos = sesion
-      ? `
-        <div style="border:1px solid #d6cfc2;border-radius:12px;padding:18px;background:#fffdf9;margin-top:16px;">
-          <h2 style="margin:0 0 8px 0;color:#1f4d3a;font-size:20px;">${num ? `Sesión N.º ${num} · ` : ''}${obra}</h2>
-          <p style="margin:0 0 12px 0;color:#5c5346;font-size:13px;"><strong>Fecha:</strong> ${fecha}${avance ? ` &nbsp;|&nbsp; <strong>Avance:</strong> ${avance}` : ''}${calificacion ? ` &nbsp;|&nbsp; <strong>Calificación:</strong> ${calificacion}★` : ''}</p>
-          ${personajes ? `<p style="margin:8px 0;"><strong>Personajes:</strong> ${personajes}</p>` : ''}
-          ${citas ? `<blockquote style="margin:12px 0;padding:10px 14px;border-left:4px solid #b86b28;background:#fbf8f3;font-style:italic;">${citas}</blockquote>` : ''}
-          ${notas ? `<div style="margin-top:10px;"><strong>Temas y notas:</strong><p style="margin:4px 0 0 0;white-space:pre-line;">${notas}</p></div>` : ''}
-        </div>
-      `
-      : `<div style="margin-top:16px;">${tarjeta ? tarjeta.innerHTML : ''}</div>`;
+      const vistas = new Set();
+      fuentes.forEach((rec) => {
+        if (!rec || typeof rec !== 'object') return;
+        const tituloRec = lptNormalizarTexto(rec.title || rec.obra || rec.titulo || rec.libro || '');
+        const textoRec = lptNormalizarTexto(JSON.stringify(rec));
+        if (objetivoNorm && (tituloRec.includes(objetivoNorm) || textoRec.includes(objetivoNorm))) {
+          const clave = rec.id || (tituloRec + '|' + JSON.stringify(rec).slice(0, 120));
+          if (!vistas.has(clave)) {
+            vistas.add(clave);
+            coincidencias.push(rec);
+          }
+        }
+      });
+    } catch (_) {}
+    return coincidencias;
+  }
+
+  function lptImprimirObraCompletaConLogo(btn) {
+    const obraActiva = lptObtenerObraActivaEnBitacora();
+    const obraNorm = lptNormalizarTexto(obraActiva);
+    const todasSesiones = lptLeerSesiones();
+
+    const sesionesDeObra = todasSesiones.filter((s) => {
+      const obraS = lptNormalizarTexto(s.obra || s.titulo || s.libro || s.title || '');
+      return !obraNorm || obraS.includes(obraNorm) || obraNorm.includes(obraS);
+    });
+    const sesionesAImprimir = sesionesDeObra.length ? sesionesDeObra : todasSesiones;
+
+    const registrosBitacora = lptObtenerRegistrosBitacoraDeObra(obraActiva);
+
+    let fichaActualHtml = '';
+    const viewRoot = document.getElementById('view-root');
+    if (viewRoot && !btn?.closest?.('#lpt-ses-results, .lpt-ses-card')) {
+      const clon = viewRoot.cloneNode(true);
+      clon.querySelectorAll('button, input, select, textarea, nav').forEach((n) => n.remove());
+      fichaActualHtml = clon.innerHTML;
+    }
+
+    const htmlRegistros = registrosBitacora.length
+      ? registrosBitacora
+          .map((r, idx) => {
+            const tit = r.title || r.obra || r.titulo || `Registro ${idx + 1}`;
+            const fecha = r.date || r.fecha || '';
+            const autor = r.autor || r.author || '';
+            const sintesis = r.resumen_sintesis || r.analisis || r.notas || r.content || r.descripcion || '';
+            const cita = r.cita || r.quotes || '';
+            const personajes = r.personajes_lectura || r.characters || '';
+            return `
+              <div style="border:1px solid #dcd6c8;border-radius:10px;padding:14px;margin-bottom:12px;background:#fff;">
+                <div style="font-weight:700;color:#1f4d3a;font-size:15px;">${tit}</div>
+                <div style="font-size:12px;color:#5c635e;margin:3px 0 8px 0;">${autor ? `Autor/a: ${autor}` : ''}${fecha ? ` · Fecha: ${fecha}` : ''}</div>
+                ${personajes ? `<p style="margin:6px 0;font-size:13px;"><strong>Personajes:</strong> ${personajes}</p>` : ''}
+                ${cita ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:13px;">${cita}</blockquote>` : ''}
+                ${sintesis ? `<div style="margin-top:6px;font-size:13px;white-space:pre-line;">${String(sintesis).replace(/<[^>]+>/g, '')}</div>` : ''}
+              </div>
+            `;
+          })
+          .join('')
+      : `<div style="font-size:13px;">${fichaActualHtml || 'Sin registros adicionales en bitácora para esta obra.'}</div>`;
+
+    const htmlSesiones = sesionesAImprimir.length
+      ? sesionesAImprimir
+          .map((s, idx) => {
+            const num = s.sessionNumber ?? s.numero ?? s.num ?? (idx + 1);
+            const tit = s.obra || s.titulo || s.libro || obraActiva;
+            const fecha = s.date || s.fecha || '';
+            const avance = s.avance || s.pages || s.paginas || '';
+            const pers = s.characters || s.personajes || '';
+            const citas = s.quotes || s.citas || '';
+            const notas = s.notas || s.themes || s.temas || '';
+            const calif = s.rating || s.calificacion || '';
+            return `
+              <div style="border:1px solid #dcd6c8;border-radius:10px;padding:14px;margin-bottom:12px;background:#fffdf9;">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
+                  <strong style="color:#1f4d3a;font-size:14px;">Sesión N.º ${num} · ${tit}</strong>
+                  <span style="font-size:12px;color:#5c635e;">${fecha}${calif ? ` · ${calif}★` : ''}</span>
+                </div>
+                ${avance ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Avance:</strong> ${avance}</div>` : ''}
+                ${pers ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Personajes:</strong> ${pers}</div>` : ''}
+                ${citas ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:12.5px;">${citas}</blockquote>` : ''}
+                ${notas ? `<div style="font-size:12.5px;margin-top:6px;white-space:pre-line;"><strong>Notas y análisis:</strong> ${notas}</div>` : ''}
+              </div>
+            `;
+          })
+          .join('')
+      : `<p style="font-size:13px;color:#5c635e;">No hay sesiones de lectura registradas aún para esta obra.</p>`;
 
     const logoHtml = lptObtenerLogoHTML();
-    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${obra} — Letras Para Todos</title><style>
-      body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#1e2420;background:#fbf8f3;line-height:1.55;max-width:820px;margin:0 auto;}
-      .hdr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #1f4d3a;}
+    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${obraActiva} — Bitácora Completa</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#1e2420;background:#fbf8f3;line-height:1.55;max-width:860px;margin:0 auto;}
+      .hdr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #1f4d3a;margin-bottom:18px;}
       .brand{display:flex;align-items:center;gap:12px;}
       .brand-title{margin:0;font-size:18px;font-weight:700;color:#1f4d3a;}
       .brand-sub{margin:2px 0 0 0;font-size:12px;color:#6b6257;}
-      button,input,select,textarea{display:none!important;}
+      h1.obra-titulo{margin:8px 0 16px 0;font-size:22px;color:#1f4d3a;}
+      h2.sec-titulo{margin:20px 0 10px 0;font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#b86b28;border-bottom:1px solid #e3dacb;padding-bottom:4px;}
       @media print{body{background:#fff;padding:12px;}}
     </style></head><body>
       <div class="hdr">
@@ -21530,13 +21682,17 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             <p class="brand-sub">Leer, pensar, sentir y escribir</p>
           </div>
         </div>
-        <div style="font-size:12px;color:#6b6257;">Impreso: ${new Date().toLocaleDateString('es-CO')}</div>
+        <div style="font-size:12px;color:#6b6257;">Fecha: ${new Date().toLocaleDateString('es-CO')}</div>
       </div>
-      ${bloqueDatos}
-      <script>window.onload=function(){setTimeout(function(){window.print();},120);window.onafterprint=function(){window.close();};};<\/script>
+      <h1 class="obra-titulo">${obraActiva}</h1>
+      <h2 class="sec-titulo">Información de la bitácora y ficha de la obra</h2>
+      ${htmlRegistros}
+      <h2 class="sec-titulo">Sesiones de lectura vinculadas (${sesionesAImprimir.length})</h2>
+      ${htmlSesiones}
+      <script>window.onload=function(){setTimeout(function(){window.print();},140);window.onafterprint=function(){window.close();};};<\/script>
     </body></html>`;
 
-    const win = window.open('', '_blank', 'width=920,height=720');
+    const win = window.open('', '_blank', 'width=940,height=740');
     if (win) {
       win.document.open();
       win.document.write(htmlDoc);
@@ -21544,6 +21700,25 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     } else {
       window.print();
     }
+  }
+
+  function lptResolverIndiceTarjeta(btn, lista) {
+    const tarjeta = btn
+      ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div')
+      : null;
+    if (tarjeta) {
+      const idxAttr = tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index;
+      if (idxAttr !== undefined && idxAttr !== null && idxAttr !== '') {
+        const n = Number(idxAttr);
+        if (!Number.isNaN(n) && lista[n]) return n;
+      }
+      const idAttr = tarjeta.dataset.sessionId;
+      if (idAttr) {
+        const foundById = lista.findIndex((x) => x && String(x.id) === String(idAttr));
+        if (foundById !== -1) return foundById;
+      }
+    }
+    return lista.length ? 0 : -1;
   }
 
   function lptAbrirModuloEdicionCompleta(idx, lista) {
@@ -21564,7 +21739,8 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
 
     const overlay = document.createElement('div');
     overlay.id = 'lpt-modal-edicion-completa';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(18,24,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:99999;background:rgba(18,24,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;';
 
     overlay.innerHTML = `
       <div style="width:100%;max-width:620px;max-height:90vh;overflow-y:auto;background:#fbf8f3;color:#1e2420;border:1px solid #d6cfc2;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35);">
@@ -21573,7 +21749,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             ${lptObtenerLogoHTML()}
             <div>
               <h3 style="margin:0;font-size:17px;color:#1f4d3a;">Editar sesión de lectura</h3>
-              <p style="margin:2px 0 0 0;font-size:12px;color:#6b6257;">Actualiza los campos y sincroniza con tu bitácora</p>
+              <p style="margin:2px 0 0 0;font-size:12px;color:#6b6257;">Actualiza los campos y sincroniza entre dispositivos</p>
             </div>
           </div>
           <button type="button" id="lpt-ed-cerrar" style="border:none;background:#e8e2d5;color:#1e2420;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600;">✕</button>
@@ -21692,7 +21868,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     if (txt.includes('imprimir sesión') || txt === 'imprimir') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      lptImprimirSesionConLogo(btn, lptLeerSesiones());
+      lptImprimirObraCompletaConLogo(btn);
       return;
     }
 
@@ -21720,6 +21896,15 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       lptGuardarLocalYNube(lista);
     }
   }, true);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      lptDescargarDesdeNubeSiHayCambios();
+      lptActualizarConteoSesiones();
+    }, 350);
+  });
+
+  setInterval(lptActualizarConteoSesiones, 1500);
 })();  
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
