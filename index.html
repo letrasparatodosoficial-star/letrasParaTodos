@@ -21344,7 +21344,7 @@ lptRefrescarModalSesiones = function () {
 };
 
 setInterval(lptInyectarBotonesTarjetaSesion, 900);
- (function lptParcheDefinitivoLecturaPorSesion() {
+(function lptParcheDefinitivoLecturaPorSesion() {
   if (window.__lptParcheLecturaActivo) return;
   window.__lptParcheLecturaActivo = true;
 
@@ -21416,17 +21416,14 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
           const ref = firebase.database().ref(RUTA_RTDB);
           const payload = { sesiones: arr, updatedAt: Date.now() };
           const prom = typeof ref.update === 'function' ? ref.update(payload) : ref.set(payload);
-          if (prom && typeof prom.finally === 'function') {
-            prom.finally(() => {
-              setTimeout(() => {
-                if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
-              }, 250);
-            });
-          } else {
+          const liberar = () => {
             setTimeout(() => {
               if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
             }, 250);
-          }
+          };
+          if (prom && typeof prom.finally === 'function') prom.finally(liberar);
+          else if (prom && typeof prom.then === 'function') prom.then(liberar, liberar);
+          else liberar();
         } catch (_) {
           if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
         }
@@ -21476,26 +21473,213 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return lista.length ? 0 : -1;
   }
 
-  function lptImprimirElemento(el) {
-    const objetivo = el
-      ? el.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .modal-content, .lpt-modal, article, section, .card')
-      : null;
-    const htmlContenido = objetivo ? objetivo.innerHTML : '';
-    const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) {
-      window.print();
-      return;
+  function lptObtenerLogoHTML() {
+    if (typeof getLogoHTML === 'function') {
+      try {
+        const h = getLogoHTML('w-12 h-12');
+        if (h) return h;
+      } catch (_) {}
     }
-    win.document.open();
-    win.document.write(
-      `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>Sesión de lectura</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1e2420;line-height:1.55}button,input,select{display:none!important}</style></head><body>${htmlContenido || document.body.innerHTML}<script>window.onload=function(){window.print();window.onafterprint=function(){window.close();};};<\/script></body></html>`
-    );
-    win.document.close();
+    if (typeof DEFAULT_LOGO_SVG !== 'undefined' && DEFAULT_LOGO_SVG) {
+      return `<div style="width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;">${DEFAULT_LOGO_SVG}</div>`;
+    }
+    return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
+  }
+
+  function lptImprimirSesionConLogo(btn, lista) {
+    const idx = lptResolverIndiceTarjeta(btn, lista);
+    const sesion = idx >= 0 ? lista[idx] : null;
+    const tarjeta = btn ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, article, section') : null;
+
+    const obra = sesion ? (sesion.obra || sesion.titulo || sesion.libro || 'Sesión de lectura') : 'Sesión de lectura';
+    const num = sesion ? (sesion.sessionNumber ?? sesion.numero ?? sesion.num ?? (idx + 1)) : '';
+    const fecha = sesion ? (sesion.date || sesion.fecha || new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10);
+    const avance = sesion ? (sesion.avance || sesion.pages || sesion.paginas || '') : '';
+    const personajes = sesion ? (sesion.characters || sesion.personajes || '') : '';
+    const citas = sesion ? (sesion.quotes || sesion.citas || '') : '';
+    const notas = sesion ? (sesion.notas || sesion.themes || sesion.temas || '') : '';
+    const calificacion = sesion ? (sesion.rating || sesion.calificacion || '') : '';
+
+    const bloqueDatos = sesion
+      ? `
+        <div style="border:1px solid #d6cfc2;border-radius:12px;padding:18px;background:#fffdf9;margin-top:16px;">
+          <h2 style="margin:0 0 8px 0;color:#1f4d3a;font-size:20px;">${num ? `Sesión N.º ${num} · ` : ''}${obra}</h2>
+          <p style="margin:0 0 12px 0;color:#5c5346;font-size:13px;"><strong>Fecha:</strong> ${fecha}${avance ? ` &nbsp;|&nbsp; <strong>Avance:</strong> ${avance}` : ''}${calificacion ? ` &nbsp;|&nbsp; <strong>Calificación:</strong> ${calificacion}★` : ''}</p>
+          ${personajes ? `<p style="margin:8px 0;"><strong>Personajes:</strong> ${personajes}</p>` : ''}
+          ${citas ? `<blockquote style="margin:12px 0;padding:10px 14px;border-left:4px solid #b86b28;background:#fbf8f3;font-style:italic;">${citas}</blockquote>` : ''}
+          ${notas ? `<div style="margin-top:10px;"><strong>Temas y notas:</strong><p style="margin:4px 0 0 0;white-space:pre-line;">${notas}</p></div>` : ''}
+        </div>
+      `
+      : `<div style="margin-top:16px;">${tarjeta ? tarjeta.innerHTML : ''}</div>`;
+
+    const logoHtml = lptObtenerLogoHTML();
+    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${obra} — Letras Para Todos</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#1e2420;background:#fbf8f3;line-height:1.55;max-width:820px;margin:0 auto;}
+      .hdr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #1f4d3a;}
+      .brand{display:flex;align-items:center;gap:12px;}
+      .brand-title{margin:0;font-size:18px;font-weight:700;color:#1f4d3a;}
+      .brand-sub{margin:2px 0 0 0;font-size:12px;color:#6b6257;}
+      button,input,select,textarea{display:none!important;}
+      @media print{body{background:#fff;padding:12px;}}
+    </style></head><body>
+      <div class="hdr">
+        <div class="brand">
+          ${logoHtml}
+          <div>
+            <p class="brand-title">MI BITÁCORA — Letras Para Todos</p>
+            <p class="brand-sub">Leer, pensar, sentir y escribir</p>
+          </div>
+        </div>
+        <div style="font-size:12px;color:#6b6257;">Impreso: ${new Date().toLocaleDateString('es-CO')}</div>
+      </div>
+      ${bloqueDatos}
+      <script>window.onload=function(){setTimeout(function(){window.print();},120);window.onafterprint=function(){window.close();};};<\/script>
+    </body></html>`;
+
+    const win = window.open('', '_blank', 'width=920,height=720');
+    if (win) {
+      win.document.open();
+      win.document.write(htmlDoc);
+      win.document.close();
+    } else {
+      window.print();
+    }
+  }
+
+  function lptAbrirModuloEdicionCompleta(idx, lista) {
+    const sesion = lista[idx];
+    if (!sesion) return;
+
+    const existente = document.getElementById('lpt-modal-edicion-completa');
+    if (existente) existente.remove();
+
+    const obraVal = sesion.obra || sesion.titulo || sesion.libro || '';
+    const numVal = sesion.sessionNumber ?? sesion.numero ?? sesion.num ?? (idx + 1);
+    const fechaVal = sesion.date || sesion.fecha || '';
+    const avanceVal = sesion.avance || sesion.pages || sesion.paginas || '';
+    const persVal = sesion.characters || sesion.personajes || '';
+    const citasVal = sesion.quotes || sesion.citas || '';
+    const notasVal = sesion.notas || sesion.themes || sesion.temas || '';
+    const califVal = sesion.rating || sesion.calificacion || 5;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'lpt-modal-edicion-completa';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(18,24,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:620px;max-height:90vh;overflow-y:auto;background:#fbf8f3;color:#1e2420;border:1px solid #d6cfc2;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;border-bottom:1px solid #e5dfd3;padding-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${lptObtenerLogoHTML()}
+            <div>
+              <h3 style="margin:0;font-size:17px;color:#1f4d3a;">Editar sesión de lectura</h3>
+              <p style="margin:2px 0 0 0;font-size:12px;color:#6b6257;">Actualiza los campos y sincroniza con tu bitácora</p>
+            </div>
+          </div>
+          <button type="button" id="lpt-ed-cerrar" style="border:none;background:#e8e2d5;color:#1e2420;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600;">✕</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Obra / Título</label>
+            <input id="lpt-ed-obra" type="text" value="${String(obraVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">N.º sesión</label>
+            <input id="lpt-ed-num" type="text" value="${String(numVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 120px;gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Fecha</label>
+            <input id="lpt-ed-fecha" type="text" value="${String(fechaVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Avance / Páginas</label>
+            <input id="lpt-ed-avance" type="text" value="${String(avanceVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Calificación</label>
+            <select id="lpt-ed-calif" style="width:100%;padding:8px 8px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">
+              ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${Number(califVal) === n ? 'selected' : ''}>${n} ★</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Personajes</label>
+          <input id="lpt-ed-pers" type="text" value="${String(persVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Citas destacadas</label>
+          <textarea id="lpt-ed-citas" rows="2" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${String(citasVal).replace(/</g, '&lt;')}</textarea>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Temas y notas</label>
+          <textarea id="lpt-ed-notas" rows="3" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${String(notasVal).replace(/</g, '&lt;')}</textarea>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" id="lpt-ed-cancelar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbbda7;background:#fff;color:#1e2420;cursor:pointer;font-weight:600;">Cancelar</button>
+          <button type="button" id="lpt-ed-guardar" style="padding:8px 16px;border-radius:8px;border:none;background:#1f4d3a;color:#fbf8f3;cursor:pointer;font-weight:600;">Guardar y sincronizar</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const cerrar = () => overlay.remove();
+    overlay.querySelector('#lpt-ed-cerrar').addEventListener('click', cerrar);
+    overlay.querySelector('#lpt-ed-cancelar').addEventListener('click', cerrar);
+
+    overlay.querySelector('#lpt-ed-guardar').addEventListener('click', () => {
+      const nuevaObra = overlay.querySelector('#lpt-ed-obra').value.trim() || obraVal;
+      const nuevoNum = overlay.querySelector('#lpt-ed-num').value.trim();
+      const nuevaFecha = overlay.querySelector('#lpt-ed-fecha').value.trim();
+      const nuevoAvance = overlay.querySelector('#lpt-ed-avance').value.trim();
+      const nuevoPers = overlay.querySelector('#lpt-ed-pers').value.trim();
+      const nuevasCitas = overlay.querySelector('#lpt-ed-citas').value.trim();
+      const nuevasNotas = overlay.querySelector('#lpt-ed-notas').value.trim();
+      const nuevaCalif = Number(overlay.querySelector('#lpt-ed-calif').value) || 5;
+
+      sesion.obra = nuevaObra;
+      if ('titulo' in sesion || !sesion.obra) sesion.titulo = nuevaObra;
+      if (nuevoNum !== '') {
+        sesion.sessionNumber = nuevoNum;
+        sesion.numero = nuevoNum;
+      }
+      if (nuevaFecha !== '') {
+        sesion.date = nuevaFecha;
+        sesion.fecha = nuevaFecha;
+      }
+      sesion.avance = nuevoAvance;
+      if ('pages' in sesion) sesion.pages = nuevoAvance;
+      if ('paginas' in sesion) sesion.paginas = nuevoAvance;
+      sesion.characters = nuevoPers;
+      sesion.personajes = nuevoPers;
+      sesion.quotes = nuevasCitas;
+      sesion.citas = nuevasCitas;
+      sesion.notas = nuevasNotas;
+      if ('themes' in sesion) sesion.themes = nuevasNotas;
+      if ('temas' in sesion) sesion.temas = nuevasNotas;
+      sesion.rating = nuevaCalif;
+      sesion.calificacion = nuevaCalif;
+      sesion.updatedAt = Date.now();
+
+      lista[idx] = sesion;
+      cerrar();
+      lptGuardarLocalYNube(lista);
+    });
   }
 
   document.addEventListener('click', function (ev) {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!btn) return;
+    if (btn.closest && btn.closest('#lpt-modal-edicion-completa')) return;
+
     const txt = (btn.textContent || '').trim().toLowerCase();
 
     if (txt.includes('guardar y sincronizar') || txt === 'guardar') {
@@ -21508,7 +21692,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     if (txt.includes('imprimir sesión') || txt === 'imprimir') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      lptImprimirElemento(btn);
+      lptImprimirSesionConLogo(btn, lptLeerSesiones());
       return;
     }
 
@@ -21518,29 +21702,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       const lista = lptLeerSesiones();
       const idx = lptResolverIndiceTarjeta(btn, lista);
       if (idx < 0 || !lista[idx]) return;
-      const sesion = lista[idx];
-
-      const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
-      const avanceActual = sesion.avance || sesion.pages || sesion.paginas || '';
-      const notasActual = sesion.notas || sesion.themes || sesion.temas || '';
-
-      const nuevaObra = prompt('Editar obra / título:', obraActual);
-      if (nuevaObra === null) return;
-      const nuevoAvance = prompt('Editar avance / páginas:', avanceActual);
-      if (nuevoAvance === null) return;
-      const nuevasNotas = prompt('Editar notas / temas:', notasActual);
-      if (nuevasNotas === null) return;
-
-      sesion.obra = nuevaObra;
-      if ('titulo' in sesion) sesion.titulo = nuevaObra;
-      sesion.avance = nuevoAvance;
-      if ('pages' in sesion) sesion.pages = nuevoAvance;
-      sesion.notas = nuevasNotas;
-      if ('themes' in sesion) sesion.themes = nuevasNotas;
-      sesion.updatedAt = Date.now();
-
-      lista[idx] = sesion;
-      lptGuardarLocalYNube(lista);
+      lptAbrirModuloEdicionCompleta(idx, lista);
       return;
     }
 
@@ -21558,7 +21720,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       lptGuardarLocalYNube(lista);
     }
   }, true);
-})();     
+})();  
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
