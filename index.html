@@ -20711,6 +20711,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     const all = getSessions();
     all.unshift(record);
     saveSessions(all);
+    lptSubirSesionesNube(all);
 
     statusEl.textContent = `Sesión N.° ${sessionNumber} guardada (${vocabList.length} término(s) enviados al glosario).`;
     refreshDatalistAndFab();
@@ -21198,6 +21199,104 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     `);
     win.document.close();
   }
+  function lptSubirSesionesNube(sesionesActualizadas) {
+  try {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
+    if (typeof bloqueandoSync !== 'undefined' && bloqueandoSync) return;
+    const lista = Array.isArray(sesionesActualizadas)
+      ? sesionesActualizadas
+      : (typeof getSessions === 'function' ? getSessions() : []);
+    const ref = firebase.database().ref(RUTA_RTDB);
+    const payload = { sesiones: lista, updatedAt: Date.now() };
+    if (typeof ref.update === 'function') {
+      ref.update(payload).catch(() => {});
+    } else if (typeof ref.set === 'function') {
+      ref.set(payload).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function lptRefrescarModalSesiones() {
+  if (typeof refreshDatalistAndFab === 'function') {
+    try { refreshDatalistAndFab(); } catch (_) {}
+  }
+  if (typeof renderSessionsList === 'function') {
+    try { renderSessionsList(); } catch (_) {}
+  }
+  setTimeout(() => {
+    if (typeof decorarTarjetasModal === 'function') {
+      try { decorarTarjetasModal(); } catch (_) {}
+    }
+  }, 80);
+}
+
+window.lptGuardarModalSesion = function () {
+  const lista = typeof getSessions === 'function' ? getSessions() : [];
+  if (typeof saveSessions === 'function') saveSessions(lista);
+  lptSubirSesionesNube(lista);
+  lptRefrescarModalSesiones();
+};
+
+window.lptEditarModalSesion = function (indice) {
+  const lista = typeof getSessions === 'function' ? getSessions() : null;
+  if (!Array.isArray(lista) || !lista[indice]) return;
+  const sesion = lista[indice];
+
+  const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
+  const avanceActual = sesion.avance || sesion.pages || sesion.paginas || '';
+  const notasActual = sesion.notas || sesion.themes || sesion.temas || sesion.characters || '';
+
+  const nuevaObra = prompt('Editar obra / título:', obraActual);
+  if (nuevaObra === null) return;
+  const nuevoAvance = prompt('Editar avance / páginas:', avanceActual);
+  if (nuevoAvance === null) return;
+  const nuevasNotas = prompt('Editar personajes / temas / notas:', notasActual);
+  if (nuevasNotas === null) return;
+
+  if ('obra' in sesion || !('titulo' in sesion)) sesion.obra = nuevaObra;
+  if ('titulo' in sesion) sesion.titulo = nuevaObra;
+  if ('avance' in sesion) sesion.avance = nuevoAvance;
+  if ('pages' in sesion || !('avance' in sesion)) sesion.pages = nuevoAvance;
+  if ('notas' in sesion) sesion.notas = nuevasNotas;
+  if ('themes' in sesion || !('notas' in sesion)) sesion.themes = nuevasNotas;
+  sesion.updatedAt = Date.now();
+
+  if (typeof saveSessions === 'function') saveSessions(lista);
+  lptSubirSesionesNube(lista);
+  lptRefrescarModalSesiones();
+};
+
+window.lptEliminarModalSesion = function (indice) {
+  const lista = typeof getSessions === 'function' ? getSessions() : null;
+  if (!Array.isArray(lista) || !lista[indice]) return;
+  const etiqueta = lista[indice]?.obra || lista[indice]?.titulo || `Sesión N.º ${lista[indice]?.sessionNumber || indice + 1}`;
+  if (!confirm(`¿Eliminar "${etiqueta}"?`)) return;
+
+  lista.splice(indice, 1);
+  if (typeof saveSessions === 'function') saveSessions(lista);
+  lptSubirSesionesNube(lista);
+  lptRefrescarModalSesiones();
+};
+
+window.lptImprimirModalSesion = function (btnEl) {
+  const tarjeta = btnEl
+    ? btnEl.closest('[data-session-id], .lpt-sesion-card, .session-card, .card, li, article, div')
+    : null;
+  if (!tarjeta) return;
+  const clon = tarjeta.cloneNode(true);
+  clon.querySelectorAll('.lpt-modal-acciones-extra, input[type="checkbox"], button').forEach((n) => n.remove());
+  const htmlTarjeta = clon.innerHTML.trim();
+  if (!htmlTarjeta) return;
+
+  const win = window.open('', '_blank', 'width=860,height=680');
+  if (!win) {
+    window.print();
+    return;
+  }
+  win.document.open();
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>Imprimir sesión de lectura</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1c1917;line-height:1.5}.tarjeta-impresion{border:1px solid #d6d3d1;border-radius:12px;padding:16px}</style></head><body><div class="tarjeta-impresion">${htmlTarjeta}</div><script>window.onload=function(){window.print();window.onafterprint=function(){window.close();};};<\/script></body></html>`);
+  win.document.close();
+};
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
