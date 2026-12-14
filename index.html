@@ -21348,48 +21348,132 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   if (window.__lptParcheLecturaActivo) return;
   window.__lptParcheLecturaActivo = true;
 
+  function lptClaveUnicaSesion(s, fallbackIdx) {
+    if (!s || typeof s !== 'object') return 'idx_' + fallbackIdx;
+    if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
+      return 'id_' + String(s.id).trim();
+    }
+    const num = String(s.sessionNumber ?? s.numero ?? s.num ?? '').trim();
+    const obra = String(s.obra ?? s.titulo ?? s.libro ?? '').trim().toLowerCase();
+    const fecha = String(s.date ?? s.fecha ?? '').trim();
+    const avance = String(s.avance ?? s.pages ?? s.paginas ?? '').trim();
+    return `${num}|${obra}|${fecha}|${avance}`;
+  }
+
+  function lptDeduplicarSesiones(lista) {
+    if (!Array.isArray(lista)) return [];
+    const vistas = new Set();
+    const limpias = [];
+    lista.forEach((item, i) => {
+      if (!item || typeof item !== 'object') return;
+      const clave = lptClaveUnicaSesion(item, i);
+      if (vistas.has(clave)) return;
+      vistas.add(clave);
+      limpias.push(item);
+    });
+    return limpias;
+  }
+
   function lptLeerSesiones() {
     if (typeof getSessions === 'function') {
       try {
         const s = getSessions();
-        if (Array.isArray(s)) return s;
+        if (Array.isArray(s)) return lptDeduplicarSesiones(s);
       } catch (_) {}
     }
     try {
       const raw = localStorage.getItem('lpt_lectura_sesiones_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-        if (parsed && Array.isArray(parsed.sesiones)) return parsed.sesiones;
-        if (parsed && Array.isArray(parsed.items)) return parsed.items;
+        if (Array.isArray(parsed)) return lptDeduplicarSesiones(parsed);
+        if (parsed && Array.isArray(parsed.sesiones)) return lptDeduplicarSesiones(parsed.sesiones);
+        if (parsed && Array.isArray(parsed.items)) return lptDeduplicarSesiones(parsed.items);
       }
     } catch (_) {}
     return [];
   }
 
+  let lptGuardandoAhora = false;
+
   function lptGuardarLocalYNube(lista) {
-    const arr = Array.isArray(lista) ? lista : lptLeerSesiones();
-    if (typeof saveSessions === 'function') {
-      try { saveSessions(arr); } catch (_) {}
-    }
+    if (lptGuardandoAhora) return;
+    lptGuardandoAhora = true;
     try {
-      localStorage.setItem('lpt_lectura_sesiones_v1', JSON.stringify(arr));
-    } catch (_) {}
+      const arr = lptDeduplicarSesiones(Array.isArray(lista) ? lista : lptLeerSesiones());
 
-    if (typeof lptSubirSesionesNube === 'function') {
-      try { lptSubirSesionesNube(arr); } catch (_) {}
-    } else if (typeof firebase !== 'undefined' && firebase.database && typeof RUTA_RTDB !== 'undefined') {
+      if (typeof saveSessions === 'function') {
+        try { saveSessions(arr); } catch (_) {}
+      }
       try {
-        firebase.database().ref(RUTA_RTDB).update({ sesiones: arr, updatedAt: Date.now() }).catch(() => {});
-      } catch (_) {}
-    }
+        Storage.prototype.setItem.call(localStorage, 'lpt_lectura_sesiones_v1', JSON.stringify(arr));
+      } catch (_) {
+        try { localStorage.setItem('lpt_lectura_sesiones_v1', JSON.stringify(arr)); } catch (_) {}
+      }
 
-    if (typeof refreshDatalistAndFab === 'function') {
-      try { refreshDatalistAndFab(); } catch (_) {}
+      if (typeof firebase !== 'undefined' && firebase.database && typeof RUTA_RTDB !== 'undefined') {
+        try {
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = true;
+          const ref = firebase.database().ref(RUTA_RTDB);
+          const payload = { sesiones: arr, updatedAt: Date.now() };
+          const prom = typeof ref.update === 'function' ? ref.update(payload) : ref.set(payload);
+          if (prom && typeof prom.finally === 'function') {
+            prom.finally(() => {
+              setTimeout(() => {
+                if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+              }, 250);
+            });
+          } else {
+            setTimeout(() => {
+              if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+            }, 250);
+          }
+        } catch (_) {
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+        }
+      }
+
+      if (typeof refreshDatalistAndFab === 'function') {
+        try { refreshDatalistAndFab(); } catch (_) {}
+      }
+      if (typeof renderSessionsList === 'function') {
+        try { renderSessionsList(); } catch (_) {}
+      }
+
+      document.querySelectorAll('.lpt-acciones-cuatro-botones').forEach((b) => b.remove());
+      if (typeof lptInyectarBotonesTarjetaSesion === 'function') {
+        setTimeout(() => {
+          try { lptInyectarBotonesTarjetaSesion(); } catch (_) {}
+        }, 100);
+      }
+    } finally {
+      setTimeout(() => {
+        lptGuardandoAhora = false;
+      }, 150);
     }
-    if (typeof renderSessionsList === 'function') {
-      try { renderSessionsList(); } catch (_) {}
+  }
+
+  function lptResolverIndiceTarjeta(btn, lista) {
+    const tarjeta = btn ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div') : null;
+    if (tarjeta) {
+      const idxAttr = tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index;
+      if (idxAttr !== undefined && idxAttr !== null && idxAttr !== '') {
+        const n = Number(idxAttr);
+        if (!Number.isNaN(n) && lista[n]) return n;
+      }
+      const idAttr = tarjeta.dataset.sessionId;
+      if (idAttr) {
+        const foundById = lista.findIndex((x) => x && String(x.id) === String(idAttr));
+        if (foundById !== -1) return foundById;
+      }
+      const textoTarjeta = (tarjeta.textContent || '').toLowerCase();
+      const foundByText = lista.findIndex((x) => {
+        if (!x) return false;
+        const obra = String(x.obra || x.titulo || '').trim().toLowerCase();
+        return obra && textoTarjeta.includes(obra);
+      });
+      if (foundByText !== -1) return foundByText;
     }
+    return lista.length ? 0 : -1;
   }
 
   function lptImprimirElemento(el) {
@@ -21415,25 +21499,26 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     const txt = (btn.textContent || '').trim().toLowerCase();
 
     if (txt.includes('guardar y sincronizar') || txt === 'guardar') {
-      const lista = lptLeerSesiones();
-      lptGuardarLocalYNube(lista);
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      lptGuardarLocalYNube(lptLeerSesiones());
       return;
     }
 
     if (txt.includes('imprimir sesión') || txt === 'imprimir') {
       ev.preventDefault();
+      ev.stopImmediatePropagation();
       lptImprimirElemento(btn);
       return;
     }
 
     if (txt === 'editar') {
       ev.preventDefault();
+      ev.stopImmediatePropagation();
       const lista = lptLeerSesiones();
-      const tarjeta = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, div');
-      const idxAttr = tarjeta ? (tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index) : null;
-      const idx = idxAttr !== null && idxAttr !== undefined ? Number(idxAttr) : 0;
+      const idx = lptResolverIndiceTarjeta(btn, lista);
+      if (idx < 0 || !lista[idx]) return;
       const sesion = lista[idx];
-      if (!sesion) return;
 
       const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
       const avanceActual = sesion.avance || sesion.pages || sesion.paginas || '';
@@ -21454,17 +21539,17 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       if ('themes' in sesion) sesion.themes = nuevasNotas;
       sesion.updatedAt = Date.now();
 
+      lista[idx] = sesion;
       lptGuardarLocalYNube(lista);
       return;
     }
 
     if (txt === 'eliminar') {
       ev.preventDefault();
+      ev.stopImmediatePropagation();
       const lista = lptLeerSesiones();
-      const tarjeta = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, div');
-      const idxAttr = tarjeta ? (tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index) : null;
-      const idx = idxAttr !== null && idxAttr !== undefined ? Number(idxAttr) : 0;
-      if (!lista[idx]) return;
+      const idx = lptResolverIndiceTarjeta(btn, lista);
+      if (idx < 0 || !lista[idx]) return;
 
       const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
       if (!confirm(`¿Eliminar "${nombre}"?`)) return;
