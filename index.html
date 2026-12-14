@@ -21348,29 +21348,50 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   if (window.__lptParcheLecturaActivo) return;
   window.__lptParcheLecturaActivo = true;
 
-  function lptNormalizarTexto(v) {
-    return String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const CLAVE_SESIONES = 'lpt_lectura_sesiones_v1';
+
+  function lptNorm(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
-  function lptClaveUnicaSesion(s, fallbackIdx) {
-    if (!s || typeof s !== 'object') return 'idx_' + fallbackIdx;
+  function lptEsc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function lptEsSemillas(texto) {
+    const t = lptNorm(texto);
+    return t.includes('semillas de palabras') || t.includes('comuna 8') || t.includes('talleres registrados');
+  }
+
+  function lptClaveUnica(s, idx) {
+    if (!s || typeof s !== 'object') return 'idx_' + idx;
     if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
       return 'id_' + String(s.id).trim();
     }
     const num = String(s.sessionNumber ?? s.numero ?? s.num ?? '').trim();
-    const obra = lptNormalizarTexto(s.obra ?? s.titulo ?? s.libro ?? s.title);
+    const obra = lptNorm(s.obra ?? s.titulo ?? s.libro ?? s.title);
     const fecha = String(s.date ?? s.fecha ?? '').trim();
     const avance = String(s.avance ?? s.pages ?? s.paginas ?? '').trim();
     return `${num}|${obra}|${fecha}|${avance}`;
   }
 
-  function lptDeduplicarSesiones(lista) {
+  function lptDeduplicar(lista) {
     if (!Array.isArray(lista)) return [];
     const vistas = new Set();
     const limpias = [];
     lista.forEach((item, i) => {
       if (!item || typeof item !== 'object') return;
-      const clave = lptClaveUnicaSesion(item, i);
+      if (lptEsSemillas(item.obra || item.titulo || item.title || '')) return;
+      const clave = lptClaveUnica(item, i);
       if (vistas.has(clave)) return;
       vistas.add(clave);
       limpias.push(item);
@@ -21378,150 +21399,145 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return limpias;
   }
 
-  function lptExtraerArregloDeRemoto(val) {
+  function lptExtraerListaRemota(val) {
     if (!val) return null;
-    if (Array.isArray(val)) return lptDeduplicarSesiones(val);
+    if (Array.isArray(val)) return lptDeduplicar(val);
     if (typeof val === 'object') {
-      if (Array.isArray(val.sesiones)) return lptDeduplicarSesiones(val.sesiones);
-      if (Array.isArray(val.items)) return lptDeduplicarSesiones(val.items);
-      if (val.lptSessionLecturaPersistente) {
-        return lptExtraerArregloDeRemoto(val.lptSessionLecturaPersistente);
-      }
+      if (Array.isArray(val.sesiones)) return lptDeduplicar(val.sesiones);
+      if (Array.isArray(val.items)) return lptDeduplicar(val.items);
+      if (val.lptSessionLecturaPersistente) return lptExtraerListaRemota(val.lptSessionLecturaPersistente);
       if (val.sesiones && typeof val.sesiones === 'object') {
-        const arr = Object.values(val.sesiones).filter((x) => x && typeof x === 'object');
-        if (arr.length) return lptDeduplicarSesiones(arr);
+        return lptDeduplicar(Object.values(val.sesiones));
       }
     }
     return null;
   }
 
   function lptLeerSesiones() {
+    try {
+      if (typeof state !== 'undefined' && state && Array.isArray(state.readingSessions) && state.readingSessions.length) {
+        return lptDeduplicar(state.readingSessions);
+      }
+    } catch (_) {}
     if (typeof getSessions === 'function') {
       try {
         const s = getSessions();
-        if (Array.isArray(s)) return lptDeduplicarSesiones(s);
+        if (Array.isArray(s) && s.length) return lptDeduplicar(s);
       } catch (_) {}
     }
     try {
-      const raw = localStorage.getItem('lpt_lectura_sesiones_v1');
+      const raw = localStorage.getItem(CLAVE_SESIONES);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        const arr = lptExtraerArregloDeRemoto(parsed);
+        const arr = lptExtraerListaRemota(JSON.parse(raw));
         if (arr) return arr;
       }
     } catch (_) {}
     return [];
   }
 
-  function lptActualizarConteoSesiones() {
-    const sesiones = lptLeerSesiones();
-    const total = sesiones.length;
-
+  function lptActualizarConteo() {
+    const total = lptLeerSesiones().length;
     if (typeof refreshDatalistAndFab === 'function') {
       try { refreshDatalistAndFab(); } catch (_) {}
     }
-
     document.querySelectorAll('button, a, span, div').forEach((el) => {
       if (el.children.length > 3) return;
       const txt = (el.textContent || '').trim();
       if (/sesión de lectura/i.test(txt) && /\d+\s*ses\.?/i.test(txt)) {
-        const nodoTexto = Array.from(el.childNodes).find(
-          (n) => n.nodeType === 3 && /\d+\s*ses\.?/i.test(n.textContent || '')
-        );
-        if (nodoTexto) {
-          nodoTexto.textContent = nodoTexto.textContent.replace(/\d+\s*ses\.?/i, `${total} ses.`);
-        } else {
-          const badge = Array.from(el.querySelectorAll('span')).find((sp) =>
-            /^\d+\s*ses\.?$/i.test((sp.textContent || '').trim())
-          );
-          if (badge) badge.textContent = `${total} ses.`;
-        }
+        const sp = Array.from(el.querySelectorAll('span')).find((n) => /^\d+\s*ses\.?$/i.test((n.textContent || '').trim()));
+        if (sp) sp.textContent = `${total} ses.`;
       }
     });
   }
 
-  let lptGuardandoAhora = false;
+  let lptGuardando = false;
+  let lptUltimoHashEnviado = '';
 
-  function lptGuardarLocalYNube(lista) {
-    if (lptGuardandoAhora) return;
-    lptGuardandoAhora = true;
+  function lptAplicarEstadoLocal(arr, desdeRemoto) {
+    const limpias = lptDeduplicar(arr);
     try {
-      const arr = lptDeduplicarSesiones(Array.isArray(lista) ? lista : lptLeerSesiones());
-
-      if (typeof saveSessions === 'function') {
-        try { saveSessions(arr); } catch (_) {}
+      if (typeof state !== 'undefined' && state) {
+        state.readingSessions = limpias;
       }
-      try {
-        Storage.prototype.setItem.call(localStorage, 'lpt_lectura_sesiones_v1', JSON.stringify(arr));
-      } catch (_) {
-        try { localStorage.setItem('lpt_lectura_sesiones_v1', JSON.stringify(arr)); } catch (_) {}
-      }
+    } catch (_) {}
+    if (!desdeRemoto && typeof saveSessions === 'function') {
+      try { saveSessions(limpias); } catch (_) {}
+    }
+    try {
+      Storage.prototype.setItem.call(localStorage, CLAVE_SESIONES, JSON.stringify(limpias));
+    } catch (_) {
+      try { localStorage.setItem(CLAVE_SESIONES, JSON.stringify(limpias)); } catch (_) {}
+    }
+    if (typeof renderSessionsList === 'function') {
+      try { renderSessionsList(); } catch (_) {}
+    }
+    lptActualizarConteo();
+    return limpias;
+  }
 
-      if (typeof firebase !== 'undefined' && firebase.database && typeof RUTA_RTDB !== 'undefined') {
-        try {
-          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = true;
-          const ref = firebase.database().ref(RUTA_RTDB);
-          const payload = { sesiones: arr, updatedAt: Date.now() };
-          const prom = typeof ref.update === 'function' ? ref.update(payload) : ref.set(payload);
-          const liberar = () => {
-            setTimeout(() => {
-              if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
-            }, 300);
-          };
-          if (prom && typeof prom.finally === 'function') prom.finally(liberar);
-          else if (prom && typeof prom.then === 'function') prom.then(liberar, liberar);
-          else liberar();
-        } catch (_) {
-          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
-        }
-      }
+  function lptSincronizarNube(arr) {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
+    const payloadObj = { sesiones: arr, updatedAt: Date.now() };
+    const hash = JSON.stringify(arr);
+    if (hash === lptUltimoHashEnviado) return;
+    lptUltimoHashEnviado = hash;
 
-      if (typeof renderSessionsList === 'function') {
-        try { renderSessionsList(); } catch (_) {}
-      }
-
-      lptActualizarConteoSesiones();
-
-      document.querySelectorAll('.lpt-acciones-cuatro-botones').forEach((b) => b.remove());
-      if (typeof lptInyectarBotonesTarjetaSesion === 'function') {
+    try {
+      if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = true;
+      const ref = firebase.database().ref(RUTA_RTDB);
+      const prom = typeof ref.update === 'function' ? ref.update(payloadObj) : ref.set(payloadObj);
+      const liberar = () => {
         setTimeout(() => {
-          try { lptInyectarBotonesTarjetaSesion(); } catch (_) {}
-        }, 120);
-      }
-    } finally {
-      setTimeout(() => {
-        lptGuardandoAhora = false;
-      }, 150);
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+        }, 300);
+      };
+      if (prom && typeof prom.finally === 'function') prom.finally(liberar);
+      else if (prom && typeof prom.then === 'function') prom.then(liberar, liberar);
+      else liberar();
+    } catch (_) {
+      if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
     }
   }
 
-  function lptDescargarDesdeNubeSiHayCambios() {
-    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
+  function lptGuardarLocalYNube(lista) {
+    if (lptGuardando) return;
+    lptGuardando = true;
     try {
-      firebase.database().ref(RUTA_RTDB).once('value').then((snap) => {
+      const arr = lptAplicarEstadoLocal(Array.isArray(lista) ? lista : lptLeerSesiones(), false);
+      lptSincronizarNube(arr);
+    } finally {
+      setTimeout(() => { lptGuardando = false; }, 160);
+    }
+  }
+
+  function lptConectarEscuchaRemota() {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') {
+      setTimeout(lptConectarEscuchaRemota, 800);
+      return;
+    }
+    if (window.__lptRtdbListenerAttached) return;
+    window.__lptRtdbListenerAttached = true;
+
+    try {
+      const ref = firebase.database().ref(RUTA_RTDB);
+      ref.on('value', (snap) => {
+        if (lptGuardando) return;
         const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-        const remotas = lptExtraerArregloDeRemoto(val);
+        const remotas = lptExtraerListaRemota(val);
         if (!remotas) return;
 
-        const locales = lptLeerSesiones();
+        const actuales = lptLeerSesiones();
         const remJson = JSON.stringify(remotas);
-        const locJson = JSON.stringify(locales);
-
-        if (remJson !== locJson && remotas.length > 0) {
+        const locJson = JSON.stringify(actuales);
+        if (remJson !== locJson) {
+          lptUltimoHashEnviado = remJson;
           if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
-          if (typeof saveSessions === 'function') {
-            try { saveSessions(remotas); } catch (_) {}
-          }
-          try {
-            Storage.prototype.setItem.call(localStorage, 'lpt_lectura_sesiones_v1', remJson);
-          } catch (_) {}
-          if (typeof renderSessionsList === 'function') {
-            try { renderSessionsList(); } catch (_) {}
-          }
+          lptAplicarEstadoLocal(remotas, true);
         }
-        lptActualizarConteoSesiones();
-      }).catch(() => {});
-    } catch (_) {}
+      });
+    } catch (_) {
+      window.__lptRtdbListenerAttached = false;
+    }
   }
 
   function lptObtenerLogoHTML() {
@@ -21537,110 +21553,120 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
   }
 
-  function lptObtenerObraActivaEnBitacora() {
-    const heading = document.querySelector('#view-root h2, #main-scroll-container h2');
-    const tituloDom = heading ? (heading.textContent || '').trim() : '';
-    if (tituloDom && !/^mi bitácora$/i.test(tituloDom)) {
-      return tituloDom;
+  function lptBuscarFichaLecturaCompleta() {
+    const viewRoot = document.getElementById('view-root');
+    let titulo = '';
+    if (viewRoot) {
+      for (const h of viewRoot.querySelectorAll('h1, h2, h3')) {
+        if (h.closest('[id*="semillas"], [class*="semillas"]')) continue;
+        const t = (h.textContent || '').trim();
+        if (t && !/^mi bitácora$/i.test(t) && !lptEsSemillas(t)) {
+          titulo = t;
+          break;
+        }
+      }
     }
-    const sesiones = lptLeerSesiones();
-    if (sesiones.length) {
-      return sesiones[0].obra || sesiones[0].titulo || sesiones[0].libro || 'Obra en lectura';
-    }
-    return tituloDom || 'Bitácora de lectura';
-  }
 
-  function lptObtenerRegistrosBitacoraDeObra(nombreObra) {
-    const objetivoNorm = lptNormalizarTexto(nombreObra);
-    const coincidencias = [];
+    const candidatos = [];
     try {
-      const fuentes = [];
       if (typeof state !== 'undefined' && state) {
-        if (Array.isArray(state.records)) fuentes.push(...state.records);
-        if (Array.isArray(state.entries)) fuentes.push(...state.entries);
+        if (Array.isArray(state.records)) candidatos.push(...state.records);
+        if (Array.isArray(state.entries)) candidatos.push(...state.entries);
       }
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (!k || k === 'lpt_lectura_sesiones_v1') continue;
+        if (!k || k === CLAVE_SESIONES || lptEsSemillas(k)) continue;
         const raw = localStorage.getItem(k);
-        if (!raw || raw.length > 2500000) continue;
+        if (!raw || raw.length > 3000000) continue;
         try {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            fuentes.push(...parsed);
-          } else if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed)) candidatos.push(...parsed);
+          else if (parsed && typeof parsed === 'object') {
             ['records', 'entries', 'items', 'data'].forEach((prop) => {
-              if (Array.isArray(parsed[prop])) fuentes.push(...parsed[prop]);
+              if (Array.isArray(parsed[prop])) candidatos.push(...parsed[prop]);
             });
           }
         } catch (_) {}
       }
-
-      const vistas = new Set();
-      fuentes.forEach((rec) => {
-        if (!rec || typeof rec !== 'object') return;
-        const tituloRec = lptNormalizarTexto(rec.title || rec.obra || rec.titulo || rec.libro || '');
-        const textoRec = lptNormalizarTexto(JSON.stringify(rec));
-        if (objetivoNorm && (tituloRec.includes(objetivoNorm) || textoRec.includes(objetivoNorm))) {
-          const clave = rec.id || (tituloRec + '|' + JSON.stringify(rec).slice(0, 120));
-          if (!vistas.has(clave)) {
-            vistas.add(clave);
-            coincidencias.push(rec);
-          }
-        }
-      });
     } catch (_) {}
-    return coincidencias;
-  }
 
-  function lptImprimirObraCompletaConLogo(btn) {
-    const obraActiva = lptObtenerObraActivaEnBitacora();
-    const obraNorm = lptNormalizarTexto(obraActiva);
-    const todasSesiones = lptLeerSesiones();
-
-    const sesionesDeObra = todasSesiones.filter((s) => {
-      const obraS = lptNormalizarTexto(s.obra || s.titulo || s.libro || s.title || '');
-      return !obraNorm || obraS.includes(obraNorm) || obraNorm.includes(obraS);
+    const tNorm = lptNorm(titulo);
+    let ficha = candidatos.find((r) => {
+      if (!r || typeof r !== 'object') return false;
+      const rTit = r.title || r.obra || r.titulo || r.libro || '';
+      if (lptEsSemillas(rTit)) return false;
+      const rNorm = lptNorm(rTit);
+      return tNorm ? (rNorm.includes(tNorm) || tNorm.includes(rNorm)) : Boolean(rNorm);
     });
-    const sesionesAImprimir = sesionesDeObra.length ? sesionesDeObra : todasSesiones;
 
-    const registrosBitacora = lptObtenerRegistrosBitacoraDeObra(obraActiva);
-
-    let fichaActualHtml = '';
-    const viewRoot = document.getElementById('view-root');
-    if (viewRoot && !btn?.closest?.('#lpt-ses-results, .lpt-ses-card')) {
-      const clon = viewRoot.cloneNode(true);
-      clon.querySelectorAll('button, input, select, textarea, nav').forEach((n) => n.remove());
-      fichaActualHtml = clon.innerHTML;
+    if (!ficha) {
+      const sesiones = lptLeerSesiones();
+      const primera = sesiones[0] || {};
+      titulo = titulo || primera.obra || primera.titulo || primera.libro || 'Lectura en Mi Bitácora';
+      ficha = { obra: titulo };
+    } else {
+      titulo = titulo || ficha.title || ficha.obra || ficha.titulo || ficha.libro || 'Lectura en Mi Bitácora';
     }
 
-    const htmlRegistros = registrosBitacora.length
-      ? registrosBitacora
-          .map((r, idx) => {
-            const tit = r.title || r.obra || r.titulo || `Registro ${idx + 1}`;
-            const fecha = r.date || r.fecha || '';
-            const autor = r.autor || r.author || '';
-            const sintesis = r.resumen_sintesis || r.analisis || r.notas || r.content || r.descripcion || '';
-            const cita = r.cita || r.quotes || '';
-            const personajes = r.personajes_lectura || r.characters || '';
-            return `
-              <div style="border:1px solid #dcd6c8;border-radius:10px;padding:14px;margin-bottom:12px;background:#fff;">
-                <div style="font-weight:700;color:#1f4d3a;font-size:15px;">${tit}</div>
-                <div style="font-size:12px;color:#5c635e;margin:3px 0 8px 0;">${autor ? `Autor/a: ${autor}` : ''}${fecha ? ` · Fecha: ${fecha}` : ''}</div>
-                ${personajes ? `<p style="margin:6px 0;font-size:13px;"><strong>Personajes:</strong> ${personajes}</p>` : ''}
-                ${cita ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:13px;">${cita}</blockquote>` : ''}
-                ${sintesis ? `<div style="margin-top:6px;font-size:13px;white-space:pre-line;">${String(sintesis).replace(/<[^>]+>/g, '')}</div>` : ''}
-              </div>
-            `;
-          })
-          .join('')
-      : `<div style="font-size:13px;">${fichaActualHtml || 'Sin registros adicionales en bitácora para esta obra.'}</div>`;
+    return { titulo, ficha };
+  }
 
-    const htmlSesiones = sesionesAImprimir.length
-      ? sesionesAImprimir
+  function lptRenderizarCamposFicha(ficha) {
+    const ignorar = new Set(['id', 'createdAt', 'updatedAt', 'deleted', 'favorite', 'favorito']);
+    const filas = [];
+    Object.entries(ficha || {}).forEach(([clave, valor]) => {
+      if (ignorar.has(clave)) return;
+      if (valor === null || valor === undefined || valor === '') return;
+      if (typeof valor === 'object') return;
+      const etiqueta = clave
+        .replace(/_/g, ' ')
+        .replace(/([A-Z])/g, ' $1')
+        .replace(/^\w/, (c) => c.toUpperCase());
+      filas.push(`
+        <tr>
+          <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;font-weight:700;color:#1f4d3a;width:32%;vertical-align:top;">${lptEsc(etiqueta)}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;color:#1e2420;white-space:pre-line;vertical-align:top;">${lptEsc(String(valor).replace(/<[^>]+>/g, ''))}</td>
+        </tr>
+      `);
+    });
+
+    if (!filas.length) {
+      const viewRoot = document.getElementById('view-root');
+      if (viewRoot && !lptEsSemillas(viewRoot.innerText || '')) {
+        const clon = viewRoot.cloneNode(true);
+        clon.querySelectorAll('button, input, select, textarea, nav, [id*="semillas"], [class*="semillas"]').forEach((n) => n.remove());
+        const txt = (clon.innerText || '').trim();
+        if (txt && !lptEsSemillas(txt)) {
+          return `<div style="white-space:pre-line;font-size:13px;line-height:1.6;padding:12px;background:#fff;border:1px solid #dcd6c8;border-radius:10px;">${lptEsc(txt)}</div>`;
+        }
+      }
+      return `<p style="font-size:13px;color:#5c635e;">Ficha de lectura seleccionada.</p>`;
+    }
+
+    return `
+      <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #dcd6c8;border-radius:10px;overflow:hidden;font-size:13px;">
+        <tbody>${filas.join('')}</tbody>
+      </table>
+    `;
+  }
+
+  function lptImprimirLecturaYSesiones() {
+    const { titulo, ficha } = lptBuscarFichaLecturaCompleta();
+    const lecturaNorm = lptNorm(titulo);
+    const todas = lptLeerSesiones();
+    const derivadas = todas.filter((s) => {
+      const obraS = lptNorm(s.obra || s.titulo || s.libro || s.title || '');
+      if (lptEsSemillas(obraS)) return false;
+      if (!lecturaNorm) return true;
+      return obraS.includes(lecturaNorm) || lecturaNorm.includes(obraS);
+    });
+
+    const htmlFicha = lptRenderizarCamposFicha(ficha);
+    const htmlSesiones = derivadas.length
+      ? derivadas
           .map((s, idx) => {
             const num = s.sessionNumber ?? s.numero ?? s.num ?? (idx + 1);
-            const tit = s.obra || s.titulo || s.libro || obraActiva;
+            const tit = s.obra || s.titulo || s.libro || titulo;
             const fecha = s.date || s.fecha || '';
             const avance = s.avance || s.pages || s.paginas || '';
             const pers = s.characters || s.personajes || '';
@@ -21650,28 +21676,28 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             return `
               <div style="border:1px solid #dcd6c8;border-radius:10px;padding:14px;margin-bottom:12px;background:#fffdf9;">
                 <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
-                  <strong style="color:#1f4d3a;font-size:14px;">Sesión N.º ${num} · ${tit}</strong>
-                  <span style="font-size:12px;color:#5c635e;">${fecha}${calif ? ` · ${calif}★` : ''}</span>
+                  <strong style="color:#1f4d3a;font-size:14px;">Sesión N.º ${lptEsc(num)} · ${lptEsc(tit)}</strong>
+                  <span style="font-size:12px;color:#5c635e;">${lptEsc(fecha)}${calif ? ` · ${lptEsc(calif)}★` : ''}</span>
                 </div>
-                ${avance ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Avance:</strong> ${avance}</div>` : ''}
-                ${pers ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Personajes:</strong> ${pers}</div>` : ''}
-                ${citas ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:12.5px;">${citas}</blockquote>` : ''}
-                ${notas ? `<div style="font-size:12.5px;margin-top:6px;white-space:pre-line;"><strong>Notas y análisis:</strong> ${notas}</div>` : ''}
+                ${avance ? `<div style="font-size:12.5px;margin-top:5px;"><strong>Avance:</strong> ${lptEsc(avance)}</div>` : ''}
+                ${pers ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Personajes:</strong> ${lptEsc(pers)}</div>` : ''}
+                ${citas ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:12.5px;">${lptEsc(citas)}</blockquote>` : ''}
+                ${notas ? `<div style="font-size:12.5px;margin-top:6px;white-space:pre-line;"><strong>Notas y análisis:</strong> ${lptEsc(notas)}</div>` : ''}
               </div>
             `;
           })
           .join('')
-      : `<p style="font-size:13px;color:#5c635e;">No hay sesiones de lectura registradas aún para esta obra.</p>`;
+      : `<p style="font-size:13px;color:#5c635e;">No hay sesiones registradas aún para esta lectura.</p>`;
 
     const logoHtml = lptObtenerLogoHTML();
-    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${obraActiva} — Bitácora Completa</title><style>
+    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${lptEsc(titulo)} — Ficha y Sesiones</title><style>
       body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#1e2420;background:#fbf8f3;line-height:1.55;max-width:860px;margin:0 auto;}
       .hdr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #1f4d3a;margin-bottom:18px;}
       .brand{display:flex;align-items:center;gap:12px;}
       .brand-title{margin:0;font-size:18px;font-weight:700;color:#1f4d3a;}
       .brand-sub{margin:2px 0 0 0;font-size:12px;color:#6b6257;}
-      h1.obra-titulo{margin:8px 0 16px 0;font-size:22px;color:#1f4d3a;}
-      h2.sec-titulo{margin:20px 0 10px 0;font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#b86b28;border-bottom:1px solid #e3dacb;padding-bottom:4px;}
+      h1.obra-titulo{margin:8px 0 16px 0;font-size:21px;color:#1f4d3a;}
+      h2.sec-titulo{margin:20px 0 10px 0;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#b86b28;border-bottom:1px solid #e3dacb;padding-bottom:4px;}
       @media print{body{background:#fff;padding:12px;}}
     </style></head><body>
       <div class="hdr">
@@ -21682,14 +21708,14 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             <p class="brand-sub">Leer, pensar, sentir y escribir</p>
           </div>
         </div>
-        <div style="font-size:12px;color:#6b6257;">Fecha: ${new Date().toLocaleDateString('es-CO')}</div>
+        <div style="font-size:12px;color:#6b6257;">Fecha: ${lptEsc(new Date().toLocaleDateString('es-CO'))}</div>
       </div>
-      <h1 class="obra-titulo">${obraActiva}</h1>
-      <h2 class="sec-titulo">Información de la bitácora y ficha de la obra</h2>
-      ${htmlRegistros}
-      <h2 class="sec-titulo">Sesiones de lectura vinculadas (${sesionesAImprimir.length})</h2>
+      <h1 class="obra-titulo">${lptEsc(titulo)}</h1>
+      <h2 class="sec-titulo">Ficha técnica de la lectura</h2>
+      ${htmlFicha}
+      <h2 class="sec-titulo">Sesiones derivadas de esta lectura (${derivadas.length})</h2>
       ${htmlSesiones}
-      <script>window.onload=function(){setTimeout(function(){window.print();},140);window.onafterprint=function(){window.close();};};<\/script>
+      <script>window.onload=function(){setTimeout(function(){window.print();},120);window.onafterprint=function(){window.close();};};<\/script>
     </body></html>`;
 
     const win = window.open('', '_blank', 'width=940,height=740');
@@ -21702,160 +21728,9 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }
 
-  function lptResolverIndiceTarjeta(btn, lista) {
-    const tarjeta = btn
-      ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div')
-      : null;
-    if (tarjeta) {
-      const idxAttr = tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index;
-      if (idxAttr !== undefined && idxAttr !== null && idxAttr !== '') {
-        const n = Number(idxAttr);
-        if (!Number.isNaN(n) && lista[n]) return n;
-      }
-      const idAttr = tarjeta.dataset.sessionId;
-      if (idAttr) {
-        const foundById = lista.findIndex((x) => x && String(x.id) === String(idAttr));
-        if (foundById !== -1) return foundById;
-      }
-    }
-    return lista.length ? 0 : -1;
-  }
-
-  function lptAbrirModuloEdicionCompleta(idx, lista) {
-    const sesion = lista[idx];
-    if (!sesion) return;
-
-    const existente = document.getElementById('lpt-modal-edicion-completa');
-    if (existente) existente.remove();
-
-    const obraVal = sesion.obra || sesion.titulo || sesion.libro || '';
-    const numVal = sesion.sessionNumber ?? sesion.numero ?? sesion.num ?? (idx + 1);
-    const fechaVal = sesion.date || sesion.fecha || '';
-    const avanceVal = sesion.avance || sesion.pages || sesion.paginas || '';
-    const persVal = sesion.characters || sesion.personajes || '';
-    const citasVal = sesion.quotes || sesion.citas || '';
-    const notasVal = sesion.notas || sesion.themes || sesion.temas || '';
-    const califVal = sesion.rating || sesion.calificacion || 5;
-
-    const overlay = document.createElement('div');
-    overlay.id = 'lpt-modal-edicion-completa';
-    overlay.style.cssText =
-      'position:fixed;inset:0;z-index:99999;background:rgba(18,24,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-    overlay.innerHTML = `
-      <div style="width:100%;max-width:620px;max-height:90vh;overflow-y:auto;background:#fbf8f3;color:#1e2420;border:1px solid #d6cfc2;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35);">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;border-bottom:1px solid #e5dfd3;padding-bottom:10px;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            ${lptObtenerLogoHTML()}
-            <div>
-              <h3 style="margin:0;font-size:17px;color:#1f4d3a;">Editar sesión de lectura</h3>
-              <p style="margin:2px 0 0 0;font-size:12px;color:#6b6257;">Actualiza los campos y sincroniza entre dispositivos</p>
-            </div>
-          </div>
-          <button type="button" id="lpt-ed-cerrar" style="border:none;background:#e8e2d5;color:#1e2420;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600;">✕</button>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:10px;">
-          <div>
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Obra / Título</label>
-            <input id="lpt-ed-obra" type="text" value="${String(obraVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
-          </div>
-          <div>
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">N.º sesión</label>
-            <input id="lpt-ed-num" type="text" value="${String(numVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr 120px;gap:10px;margin-bottom:10px;">
-          <div>
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Fecha</label>
-            <input id="lpt-ed-fecha" type="text" value="${String(fechaVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
-          </div>
-          <div>
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Avance / Páginas</label>
-            <input id="lpt-ed-avance" type="text" value="${String(avanceVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
-          </div>
-          <div>
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Calificación</label>
-            <select id="lpt-ed-calif" style="width:100%;padding:8px 8px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">
-              ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${Number(califVal) === n ? 'selected' : ''}>${n} ★</option>`).join('')}
-            </select>
-          </div>
-        </div>
-
-        <div style="margin-bottom:10px;">
-          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Personajes</label>
-          <input id="lpt-ed-pers" type="text" value="${String(persVal).replace(/"/g, '&quot;')}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
-        </div>
-
-        <div style="margin-bottom:10px;">
-          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Citas destacadas</label>
-          <textarea id="lpt-ed-citas" rows="2" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${String(citasVal).replace(/</g, '&lt;')}</textarea>
-        </div>
-
-        <div style="margin-bottom:16px;">
-          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Temas y notas</label>
-          <textarea id="lpt-ed-notas" rows="3" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${String(notasVal).replace(/</g, '&lt;')}</textarea>
-        </div>
-
-        <div style="display:flex;justify-content:flex-end;gap:10px;">
-          <button type="button" id="lpt-ed-cancelar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbbda7;background:#fff;color:#1e2420;cursor:pointer;font-weight:600;">Cancelar</button>
-          <button type="button" id="lpt-ed-guardar" style="padding:8px 16px;border-radius:8px;border:none;background:#1f4d3a;color:#fbf8f3;cursor:pointer;font-weight:600;">Guardar y sincronizar</button>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    const cerrar = () => overlay.remove();
-    overlay.querySelector('#lpt-ed-cerrar').addEventListener('click', cerrar);
-    overlay.querySelector('#lpt-ed-cancelar').addEventListener('click', cerrar);
-
-    overlay.querySelector('#lpt-ed-guardar').addEventListener('click', () => {
-      const nuevaObra = overlay.querySelector('#lpt-ed-obra').value.trim() || obraVal;
-      const nuevoNum = overlay.querySelector('#lpt-ed-num').value.trim();
-      const nuevaFecha = overlay.querySelector('#lpt-ed-fecha').value.trim();
-      const nuevoAvance = overlay.querySelector('#lpt-ed-avance').value.trim();
-      const nuevoPers = overlay.querySelector('#lpt-ed-pers').value.trim();
-      const nuevasCitas = overlay.querySelector('#lpt-ed-citas').value.trim();
-      const nuevasNotas = overlay.querySelector('#lpt-ed-notas').value.trim();
-      const nuevaCalif = Number(overlay.querySelector('#lpt-ed-calif').value) || 5;
-
-      sesion.obra = nuevaObra;
-      if ('titulo' in sesion || !sesion.obra) sesion.titulo = nuevaObra;
-      if (nuevoNum !== '') {
-        sesion.sessionNumber = nuevoNum;
-        sesion.numero = nuevoNum;
-      }
-      if (nuevaFecha !== '') {
-        sesion.date = nuevaFecha;
-        sesion.fecha = nuevaFecha;
-      }
-      sesion.avance = nuevoAvance;
-      if ('pages' in sesion) sesion.pages = nuevoAvance;
-      if ('paginas' in sesion) sesion.paginas = nuevoAvance;
-      sesion.characters = nuevoPers;
-      sesion.personajes = nuevoPers;
-      sesion.quotes = nuevasCitas;
-      sesion.citas = nuevasCitas;
-      sesion.notas = nuevasNotas;
-      if ('themes' in sesion) sesion.themes = nuevasNotas;
-      if ('temas' in sesion) sesion.temas = nuevasNotas;
-      sesion.rating = nuevaCalif;
-      sesion.calificacion = nuevaCalif;
-      sesion.updatedAt = Date.now();
-
-      lista[idx] = sesion;
-      cerrar();
-      lptGuardarLocalYNube(lista);
-    });
-  }
-
   document.addEventListener('click', function (ev) {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!btn) return;
-    if (btn.closest && btn.closest('#lpt-modal-edicion-completa')) return;
-
     const txt = (btn.textContent || '').trim().toLowerCase();
 
     if (txt.includes('guardar y sincronizar') || txt === 'guardar') {
@@ -21868,43 +21743,19 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     if (txt.includes('imprimir sesión') || txt === 'imprimir') {
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      lptImprimirObraCompletaConLogo(btn);
-      return;
-    }
-
-    if (txt === 'editar') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      const lista = lptLeerSesiones();
-      const idx = lptResolverIndiceTarjeta(btn, lista);
-      if (idx < 0 || !lista[idx]) return;
-      lptAbrirModuloEdicionCompleta(idx, lista);
-      return;
-    }
-
-    if (txt === 'eliminar') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      const lista = lptLeerSesiones();
-      const idx = lptResolverIndiceTarjeta(btn, lista);
-      if (idx < 0 || !lista[idx]) return;
-
-      const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
-      if (!confirm(`¿Eliminar "${nombre}"?`)) return;
-
-      lista.splice(idx, 1);
-      lptGuardarLocalYNube(lista);
+      lptImprimirLecturaYSesiones();
     }
   }, true);
 
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
-      lptDescargarDesdeNubeSiHayCambios();
-      lptActualizarConteoSesiones();
-    }, 350);
+      lptConectarEscuchaRemota();
+      lptActualizarConteo();
+    }, 300);
   });
 
-  setInterval(lptActualizarConteoSesiones, 1500);
+  lptConectarEscuchaRemota();
+  setInterval(lptActualizarConteo, 1500);
 })();  
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
