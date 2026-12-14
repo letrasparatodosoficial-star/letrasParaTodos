@@ -21349,6 +21349,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   window.__lptParcheLecturaActivo = true;
 
   const CLAVE_SESIONES = 'lpt_lectura_sesiones_v1';
+  const CLAVE_FICHAS = 'lpt_bitacora_lecturas_v1';
 
   function lptNorm(v) {
     return String(v || '')
@@ -21372,7 +21373,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return t.includes('semillas de palabras') || t.includes('comuna 8') || t.includes('talleres registrados');
   }
 
-  function lptClaveUnica(s, idx) {
+  function lptClaveUnicaSesion(s, idx) {
     if (!s || typeof s !== 'object') return 'idx_' + idx;
     if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
       return 'id_' + String(s.id).trim();
@@ -21384,14 +21385,14 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return `${num}|${obra}|${fecha}|${avance}`;
   }
 
-  function lptDeduplicar(lista) {
+  function lptDeduplicarSesiones(lista) {
     if (!Array.isArray(lista)) return [];
     const vistas = new Set();
     const limpias = [];
     lista.forEach((item, i) => {
       if (!item || typeof item !== 'object') return;
       if (lptEsSemillas(item.obra || item.titulo || item.title || '')) return;
-      const clave = lptClaveUnica(item, i);
+      const clave = lptClaveUnicaSesion(item, i);
       if (vistas.has(clave)) return;
       vistas.add(clave);
       limpias.push(item);
@@ -21399,15 +21400,15 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return limpias;
   }
 
-  function lptExtraerListaRemota(val) {
+  function lptExtraerSesionesRemotas(val) {
     if (!val) return null;
-    if (Array.isArray(val)) return lptDeduplicar(val);
+    if (Array.isArray(val)) return lptDeduplicarSesiones(val);
     if (typeof val === 'object') {
-      if (Array.isArray(val.sesiones)) return lptDeduplicar(val.sesiones);
-      if (Array.isArray(val.items)) return lptDeduplicar(val.items);
-      if (val.lptSessionLecturaPersistente) return lptExtraerListaRemota(val.lptSessionLecturaPersistente);
+      if (Array.isArray(val.sesiones)) return lptDeduplicarSesiones(val.sesiones);
+      if (Array.isArray(val.items)) return lptDeduplicarSesiones(val.items);
+      if (val.lptSessionLecturaPersistente) return lptExtraerSesionesRemotas(val.lptSessionLecturaPersistente);
       if (val.sesiones && typeof val.sesiones === 'object') {
-        return lptDeduplicar(Object.values(val.sesiones));
+        return lptDeduplicarSesiones(Object.values(val.sesiones));
       }
     }
     return null;
@@ -21416,30 +21417,82 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   function lptLeerSesiones() {
     try {
       if (typeof state !== 'undefined' && state && Array.isArray(state.readingSessions) && state.readingSessions.length) {
-        return lptDeduplicar(state.readingSessions);
+        return lptDeduplicarSesiones(state.readingSessions);
       }
     } catch (_) {}
     if (typeof getSessions === 'function') {
       try {
         const s = getSessions();
-        if (Array.isArray(s) && s.length) return lptDeduplicar(s);
+        if (Array.isArray(s) && s.length) return lptDeduplicarSesiones(s);
       } catch (_) {}
     }
     try {
       const raw = localStorage.getItem(CLAVE_SESIONES);
       if (raw) {
-        const arr = lptExtraerListaRemota(JSON.parse(raw));
+        const arr = lptExtraerSesionesRemotas(JSON.parse(raw));
         if (arr) return arr;
       }
     } catch (_) {}
     return [];
   }
 
+  function lptLeerFichasBitacora() {
+    try {
+      const raw = localStorage.getItem(CLAVE_FICHAS);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter((x) => x && typeof x === 'object');
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function lptGuardarFichasBitacora(arr) {
+    try {
+      Storage.prototype.setItem.call(localStorage, CLAVE_FICHAS, JSON.stringify(arr));
+    } catch (_) {
+      try { localStorage.setItem(CLAVE_FICHAS, JSON.stringify(arr)); } catch (_) {}
+    }
+  }
+
+  function lptCapturarFichaDesdeFormulario() {
+    const campos = {};
+    const viewRoot = document.getElementById('view-root') || document.body;
+    const controles = viewRoot.querySelectorAll('input, textarea, select');
+    controles.forEach((ctrl) => {
+      if (ctrl.closest('[id*="semillas"], [class*="semillas"]')) return;
+      const val = (ctrl.value || '').trim();
+      if (!val) return;
+      const lbl = ctrl.closest('div, label')?.querySelector('label')?.textContent?.trim() || ctrl.placeholder || ctrl.name || ctrl.id;
+      if (lbl && !lptEsSemillas(lbl)) {
+        campos[lbl] = val;
+      }
+    });
+
+    const titulo =
+      campos['2. FICHA TÉCNICA — TÍTULO COMPLETO DE LA OBRA'] ||
+      campos['TÍTULO DE LA ENTRADA DE LECTURA'] ||
+      '';
+
+    if (!titulo && !Object.keys(campos).length) return null;
+
+    return {
+      id: 'ficha_' + lptNorm(titulo || 'lectura_' + Date.now()),
+      titulo: titulo || 'Lectura en Mi Bitácora',
+      obra: titulo || 'Lectura en Mi Bitácora',
+      campos,
+      updatedAt: Date.now()
+    };
+  }
+
   function lptActualizarConteo() {
-    const total = lptLeerSesiones().length;
+    const sesiones = lptLeerSesiones();
+    const total = sesiones.length;
+
     if (typeof refreshDatalistAndFab === 'function') {
       try { refreshDatalistAndFab(); } catch (_) {}
     }
+
     document.querySelectorAll('button, a, span, div').forEach((el) => {
       if (el.children.length > 3) return;
       const txt = (el.textContent || '').trim();
@@ -21454,7 +21507,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   let lptUltimoHashEnviado = '';
 
   function lptAplicarEstadoLocal(arr, desdeRemoto) {
-    const limpias = lptDeduplicar(arr);
+    const limpias = lptDeduplicarSesiones(arr);
     try {
       if (typeof state !== 'undefined' && state) {
         state.readingSessions = limpias;
@@ -21475,10 +21528,11 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return limpias;
   }
 
-  function lptSincronizarNube(arr) {
+  function lptSincronizarNube(arr, fichas) {
     if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
-    const payloadObj = { sesiones: arr, updatedAt: Date.now() };
-    const hash = JSON.stringify(arr);
+    const listaFichas = Array.isArray(fichas) ? fichas : lptLeerFichasBitacora();
+    const payloadObj = { sesiones: arr, fichasBitacora: listaFichas, updatedAt: Date.now() };
+    const hash = JSON.stringify({ sesiones: arr, fichasBitacora: listaFichas });
     if (hash === lptUltimoHashEnviado) return;
     lptUltimoHashEnviado = hash;
 
@@ -21499,12 +21553,26 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }
 
-  function lptGuardarLocalYNube(lista) {
+  function lptGuardarLocalYNube(listaSesiones, fichaNueva) {
     if (lptGuardando) return;
     lptGuardando = true;
     try {
-      const arr = lptAplicarEstadoLocal(Array.isArray(lista) ? lista : lptLeerSesiones(), false);
-      lptSincronizarNube(arr);
+      const arrSesiones = lptAplicarEstadoLocal(
+        Array.isArray(listaSesiones) ? listaSesiones : lptLeerSesiones(),
+        false
+      );
+
+      let fichas = lptLeerFichasBitacora();
+      if (fichaNueva && typeof fichaNueva === 'object') {
+        const idxExist = fichas.findIndex(
+          (f) => lptNorm(f.titulo || f.obra) === lptNorm(fichaNueva.titulo || fichaNueva.obra)
+        );
+        if (idxExist >= 0) fichas[idxExist] = Object.assign({}, fichas[idxExist], fichaNueva);
+        else fichas.unshift(fichaNueva);
+        lptGuardarFichasBitacora(fichas);
+      }
+
+      lptSincronizarNube(arrSesiones, fichas);
     } finally {
       setTimeout(() => { lptGuardando = false; }, 160);
     }
@@ -21523,14 +21591,20 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       ref.on('value', (snap) => {
         if (lptGuardando) return;
         const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-        const remotas = lptExtraerListaRemota(val);
+        if (!val) return;
+
+        if (Array.isArray(val.fichasBitacora)) {
+          lptGuardarFichasBitacora(val.fichasBitacora);
+        }
+
+        const remotas = lptExtraerSesionesRemotas(val);
         if (!remotas) return;
 
         const actuales = lptLeerSesiones();
         const remJson = JSON.stringify(remotas);
         const locJson = JSON.stringify(actuales);
         if (remJson !== locJson) {
-          lptUltimoHashEnviado = remJson;
+          lptUltimoHashEnviado = JSON.stringify({ sesiones: remotas, fichasBitacora: lptLeerFichasBitacora() });
           if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
           lptAplicarEstadoLocal(remotas, true);
         }
@@ -21553,115 +21627,74 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
   }
 
-  function lptBuscarFichaLecturaCompleta() {
-    const viewRoot = document.getElementById('view-root');
-    let titulo = '';
-    if (viewRoot) {
-      for (const h of viewRoot.querySelectorAll('h1, h2, h3')) {
-        if (h.closest('[id*="semillas"], [class*="semillas"]')) continue;
-        const t = (h.textContent || '').trim();
-        if (t && !/^mi bitácora$/i.test(t) && !lptEsSemillas(t)) {
-          titulo = t;
-          break;
+  function lptObtenerFichaYDerivadas() {
+    const fichas = lptLeerFichasBitacora();
+    const capturada = lptCapturarFichaDesdeFormulario();
+    let titulo = capturada?.titulo || '';
+
+    if (!titulo) {
+      const viewRoot = document.getElementById('view-root');
+      if (viewRoot) {
+        for (const h of viewRoot.querySelectorAll('h1, h2, h3')) {
+          if (h.closest('[id*="semillas"], [class*="semillas"]')) continue;
+          const t = (h.textContent || '').trim();
+          if (t && !/^mi bitácora$/i.test(t) && !lptEsSemillas(t)) {
+            titulo = t;
+            break;
+          }
         }
       }
     }
 
-    const candidatos = [];
-    try {
-      if (typeof state !== 'undefined' && state) {
-        if (Array.isArray(state.records)) candidatos.push(...state.records);
-        if (Array.isArray(state.entries)) candidatos.push(...state.entries);
-      }
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || k === CLAVE_SESIONES || lptEsSemillas(k)) continue;
-        const raw = localStorage.getItem(k);
-        if (!raw || raw.length > 3000000) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) candidatos.push(...parsed);
-          else if (parsed && typeof parsed === 'object') {
-            ['records', 'entries', 'items', 'data'].forEach((prop) => {
-              if (Array.isArray(parsed[prop])) candidatos.push(...parsed[prop]);
-            });
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
+    const sesiones = lptLeerSesiones();
+    if (!titulo && sesiones.length) {
+      titulo = sesiones[0].obra || sesiones[0].titulo || sesiones[0].libro || 'Lectura en Mi Bitácora';
+    }
+    if (!titulo) titulo = 'Lectura en Mi Bitácora';
 
     const tNorm = lptNorm(titulo);
-    let ficha = candidatos.find((r) => {
-      if (!r || typeof r !== 'object') return false;
-      const rTit = r.title || r.obra || r.titulo || r.libro || '';
-      if (lptEsSemillas(rTit)) return false;
-      const rNorm = lptNorm(rTit);
-      return tNorm ? (rNorm.includes(tNorm) || tNorm.includes(rNorm)) : Boolean(rNorm);
+    const fichaGuardada = fichas.find((f) => {
+      const fn = lptNorm(f.titulo || f.obra || '');
+      return fn && (fn.includes(tNorm) || tNorm.includes(fn));
     });
 
-    if (!ficha) {
-      const sesiones = lptLeerSesiones();
-      const primera = sesiones[0] || {};
-      titulo = titulo || primera.obra || primera.titulo || primera.libro || 'Lectura en Mi Bitácora';
-      ficha = { obra: titulo };
-    } else {
-      titulo = titulo || ficha.title || ficha.obra || ficha.titulo || ficha.libro || 'Lectura en Mi Bitácora';
-    }
+    const fichaCombinada = Object.assign(
+      {},
+      fichaGuardada?.campos || {},
+      capturada?.campos || {}
+    );
 
-    return { titulo, ficha };
-  }
-
-  function lptRenderizarCamposFicha(ficha) {
-    const ignorar = new Set(['id', 'createdAt', 'updatedAt', 'deleted', 'favorite', 'favorito']);
-    const filas = [];
-    Object.entries(ficha || {}).forEach(([clave, valor]) => {
-      if (ignorar.has(clave)) return;
-      if (valor === null || valor === undefined || valor === '') return;
-      if (typeof valor === 'object') return;
-      const etiqueta = clave
-        .replace(/_/g, ' ')
-        .replace(/([A-Z])/g, ' $1')
-        .replace(/^\w/, (c) => c.toUpperCase());
-      filas.push(`
-        <tr>
-          <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;font-weight:700;color:#1f4d3a;width:32%;vertical-align:top;">${lptEsc(etiqueta)}</td>
-          <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;color:#1e2420;white-space:pre-line;vertical-align:top;">${lptEsc(String(valor).replace(/<[^>]+>/g, ''))}</td>
-        </tr>
-      `);
+    const derivadas = sesiones.filter((s) => {
+      const obraS = lptNorm(s.obra || s.titulo || s.libro || s.title || '');
+      if (lptEsSemillas(obraS)) return false;
+      if (!tNorm) return true;
+      return obraS.includes(tNorm) || tNorm.includes(obraS);
     });
 
-    if (!filas.length) {
-      const viewRoot = document.getElementById('view-root');
-      if (viewRoot && !lptEsSemillas(viewRoot.innerText || '')) {
-        const clon = viewRoot.cloneNode(true);
-        clon.querySelectorAll('button, input, select, textarea, nav, [id*="semillas"], [class*="semillas"]').forEach((n) => n.remove());
-        const txt = (clon.innerText || '').trim();
-        if (txt && !lptEsSemillas(txt)) {
-          return `<div style="white-space:pre-line;font-size:13px;line-height:1.6;padding:12px;background:#fff;border:1px solid #dcd6c8;border-radius:10px;">${lptEsc(txt)}</div>`;
-        }
-      }
-      return `<p style="font-size:13px;color:#5c635e;">Ficha de lectura seleccionada.</p>`;
-    }
-
-    return `
-      <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #dcd6c8;border-radius:10px;overflow:hidden;font-size:13px;">
-        <tbody>${filas.join('')}</tbody>
-      </table>
-    `;
+    return { titulo, fichaCampos: fichaCombinada, derivadas };
   }
 
   function lptImprimirLecturaYSesiones() {
-    const { titulo, ficha } = lptBuscarFichaLecturaCompleta();
-    const lecturaNorm = lptNorm(titulo);
-    const todas = lptLeerSesiones();
-    const derivadas = todas.filter((s) => {
-      const obraS = lptNorm(s.obra || s.titulo || s.libro || s.title || '');
-      if (lptEsSemillas(obraS)) return false;
-      if (!lecturaNorm) return true;
-      return obraS.includes(lecturaNorm) || lecturaNorm.includes(obraS);
-    });
+    const { titulo, fichaCampos, derivadas } = lptObtenerFichaYDerivadas();
+    const entradas = Object.entries(fichaCampos).filter(([, v]) => String(v || '').trim() !== '');
 
-    const htmlFicha = lptRenderizarCamposFicha(ficha);
+    const htmlFicha = entradas.length
+      ? `<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #dcd6c8;border-radius:10px;overflow:hidden;font-size:13px;">
+          <tbody>
+            ${entradas
+              .map(
+                ([k, v]) => `
+                  <tr>
+                    <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;font-weight:700;color:#1f4d3a;width:36%;vertical-align:top;">${lptEsc(k)}</td>
+                    <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;color:#1e2420;white-space:pre-line;vertical-align:top;">${lptEsc(v)}</td>
+                  </tr>
+                `
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : `<p style="font-size:13px;color:#5c635e;">Completa los campos de la ficha técnica en Mi Bitácora para verlos aquí.</p>`;
+
     const htmlSesiones = derivadas.length
       ? derivadas
           .map((s, idx) => {
@@ -21687,7 +21720,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             `;
           })
           .join('')
-      : `<p style="font-size:13px;color:#5c635e;">No hay sesiones registradas aún para esta lectura.</p>`;
+      : `<p style="font-size:13px;color:#5c635e;">Aún no hay sesiones vinculadas a esta lectura.</p>`;
 
     const logoHtml = lptObtenerLogoHTML();
     const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${lptEsc(titulo)} — Ficha y Sesiones</title><style>
@@ -21733,10 +21766,11 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     if (!btn) return;
     const txt = (btn.textContent || '').trim().toLowerCase();
 
-    if (txt.includes('guardar y sincronizar') || txt === 'guardar') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      lptGuardarLocalYNube(lptLeerSesiones());
+    if (txt.includes('guardar y sincronizar') || txt.includes('guardar registro') || txt === 'guardar') {
+      const fichaNueva = lptCapturarFichaDesdeFormulario();
+      setTimeout(() => {
+        lptGuardarLocalYNube(lptLeerSesiones(), fichaNueva);
+      }, 80);
       return;
     }
 
