@@ -21790,7 +21790,12 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
 
   lptConectarEscuchaRemota();
   setInterval(lptActualizarConteo, 1500);
-})();  
+})(); 
+  s.characters = Array.isArray(s.characters)
+  ? s.characters
+  : (typeof s.characters === 'string' && s.characters.trim()
+      ? s.characters.split(',').map((c) => c.trim()).filter(Boolean)
+      : []);                                                                                           
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
