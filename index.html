@@ -21851,6 +21851,712 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     lptActualizarConteo();
   }, 1500);
 })();
+  (function lptParcheDefinitivoLecturaPorSesion() {
+  if (window.__lptParcheLecturaActivo) return;
+  window.__lptParcheLecturaActivo = true;
+
+  const CLAVE_SESIONES = 'lpt_lectura_sesiones_v1';
+  const CLAVE_FICHAS = 'lpt_bitacora_lecturas_v1';
+
+  function lptNorm(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function lptEsc(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function lptEsSemillas(texto) {
+    const t = lptNorm(texto);
+    return t.includes('semillas de palabras') || t.includes('comuna 8') || t.includes('talleres registrados');
+  }
+
+  function lptNormalizarSesion(s, idx) {
+    if (!s || typeof s !== 'object') return null;
+    const copia = Object.assign({}, s);
+
+    if (Array.isArray(copia.characters)) {
+      copia.characters = copia.characters.map((c) => String(c || '').trim()).filter(Boolean);
+    } else if (typeof copia.characters === 'string' && copia.characters.trim()) {
+      copia.characters = copia.characters.split(',').map((c) => c.trim()).filter(Boolean);
+    } else if (Array.isArray(copia.personajes)) {
+      copia.characters = copia.personajes.map((c) => String(c || '').trim()).filter(Boolean);
+    } else if (typeof copia.personajes === 'string' && copia.personajes.trim()) {
+      copia.characters = copia.personajes.split(',').map((c) => c.trim()).filter(Boolean);
+    } else {
+      copia.characters = [];
+    }
+
+    copia.personajes = copia.characters.join(', ');
+    if (!copia.obra && copia.titulo) copia.obra = copia.titulo;
+    if (!copia.titulo && copia.obra) copia.titulo = copia.obra;
+    if (!copia.date && copia.fecha) copia.date = copia.fecha;
+    if (!copia.fecha && copia.date) copia.fecha = copia.date;
+    if (copia.avance === undefined && copia.pages !== undefined) copia.avance = copia.pages;
+    if (copia.pages === undefined && copia.avance !== undefined) copia.pages = copia.avance;
+    if (copia.notas === undefined && copia.themes !== undefined) copia.notas = copia.themes;
+    if (copia.themes === undefined && copia.notas !== undefined) copia.themes = copia.notas;
+    if (copia.quotes === undefined && copia.citas !== undefined) copia.quotes = copia.citas;
+    if (copia.citas === undefined && copia.quotes !== undefined) copia.citas = copia.quotes;
+    if (!copia.id) copia.id = 'ses_' + (idx + 1) + '_' + lptNorm(copia.obra || 'lectura').replace(/\s+/g, '_');
+
+    return copia;
+  }
+
+  function lptClaveUnicaSesion(s, idx) {
+    if (!s || typeof s !== 'object') return 'idx_' + idx;
+    if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
+      return 'id_' + String(s.id).trim();
+    }
+    const num = String(s.sessionNumber ?? s.numero ?? s.num ?? '').trim();
+    const obra = lptNorm(s.obra ?? s.titulo ?? s.libro ?? s.title);
+    const fecha = String(s.date ?? s.fecha ?? '').trim();
+    const avance = String(s.avance ?? s.pages ?? s.paginas ?? '').trim();
+    return `${num}|${obra}|${fecha}|${avance}`;
+  }
+
+  function lptDeduplicarSesiones(lista) {
+    if (!Array.isArray(lista)) return [];
+    const vistas = new Set();
+    const limpias = [];
+    lista.forEach((item, i) => {
+      const norm = lptNormalizarSesion(item, i);
+      if (!norm) return;
+      if (lptEsSemillas(norm.obra || norm.titulo || norm.title || '')) return;
+      const clave = lptClaveUnicaSesion(norm, i);
+      if (vistas.has(clave)) return;
+      vistas.add(clave);
+      limpias.push(norm);
+    });
+    return limpias;
+  }
+
+  function lptExtraerSesionesRemotas(val) {
+    if (!val) return null;
+    if (Array.isArray(val)) return lptDeduplicarSesiones(val);
+    if (typeof val === 'object') {
+      if (Array.isArray(val.sesiones)) return lptDeduplicarSesiones(val.sesiones);
+      if (Array.isArray(val.items)) return lptDeduplicarSesiones(val.items);
+      if (val.lptSessionLecturaPersistente) return lptExtraerSesionesRemotas(val.lptSessionLecturaPersistente);
+      if (val.sesiones && typeof val.sesiones === 'object') {
+        return lptDeduplicarSesiones(Object.values(val.sesiones));
+      }
+    }
+    return null;
+  }
+
+  function lptLeerSesiones() {
+    try {
+      if (typeof state !== 'undefined' && state && Array.isArray(state.readingSessions) && state.readingSessions.length) {
+        return lptDeduplicarSesiones(state.readingSessions);
+      }
+    } catch (_) {}
+    if (typeof getSessions === 'function') {
+      try {
+        const s = getSessions();
+        if (Array.isArray(s) && s.length) return lptDeduplicarSesiones(s);
+      } catch (_) {}
+    }
+    try {
+      const raw = localStorage.getItem(CLAVE_SESIONES);
+      if (raw) {
+        const arr = lptExtraerSesionesRemotas(JSON.parse(raw));
+        if (arr) return arr;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function lptLeerFichasBitacora() {
+    try {
+      const raw = localStorage.getItem(CLAVE_FICHAS);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter((x) => x && typeof x === 'object');
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function lptGuardarFichasBitacora(arr) {
+    try {
+      Storage.prototype.setItem.call(localStorage, CLAVE_FICHAS, JSON.stringify(arr));
+    } catch (_) {
+      try { localStorage.setItem(CLAVE_FICHAS, JSON.stringify(arr)); } catch (_) {}
+    }
+  }
+
+  function lptCapturarFichaDesdeFormulario() {
+    const campos = {};
+    const viewRoot = document.getElementById('view-root') || document.body;
+    viewRoot.querySelectorAll('input, textarea, select').forEach((ctrl) => {
+      if (ctrl.closest('[id*="semillas"], [class*="semillas"]')) return;
+      const val = (ctrl.value || '').trim();
+      if (!val) return;
+      const lbl =
+        ctrl.closest('div, label')?.querySelector('label')?.textContent?.trim() ||
+        ctrl.placeholder ||
+        ctrl.name ||
+        ctrl.id;
+      if (lbl && !lptEsSemillas(lbl)) {
+        campos[lbl] = val;
+      }
+    });
+
+    const titulo =
+      campos['2. FICHA TÉCNICA — TÍTULO COMPLETO DE LA OBRA'] ||
+      campos['TÍTULO DE LA ENTRADA DE LECTURA'] ||
+      '';
+
+    if (!titulo && !Object.keys(campos).length) return null;
+
+    return {
+      id: 'ficha_' + lptNorm(titulo || 'lectura_' + Date.now()),
+      titulo: titulo || 'Lectura en Mi Bitácora',
+      obra: titulo || 'Lectura en Mi Bitácora',
+      campos,
+      updatedAt: Date.now()
+    };
+  }
+
+  function lptActualizarConteo() {
+    const total = lptLeerSesiones().length;
+    if (typeof refreshDatalistAndFab === 'function') {
+      try { refreshDatalistAndFab(); } catch (_) {}
+    }
+    document.querySelectorAll('button, a, span, div').forEach((el) => {
+      if (el.children.length > 3) return;
+      const txt = (el.textContent || '').trim();
+      if (/sesión de lectura/i.test(txt) && /\d+\s*ses\.?/i.test(txt)) {
+        const sp = Array.from(el.querySelectorAll('span')).find((n) => /^\d+\s*ses\.?$/i.test((n.textContent || '').trim()));
+        if (sp) sp.textContent = `${total} ses.`;
+      }
+    });
+  }
+
+  let lptEnRenderSeguro = false;
+
+  function lptSanearTodasLasFuentes() {
+    const limpias = lptLeerSesiones();
+    lptDeduplicarSesiones(limpias);
+    try {
+      if (typeof state !== 'undefined' && state) {
+        if (Array.isArray(state.readingSessions)) lptDeduplicarSesiones(state.readingSessions);
+      }
+    } catch (_) {}
+    if (typeof getSessions === 'function') {
+      try {
+        const gs = getSessions();
+        if (Array.isArray(gs)) lptDeduplicarSesiones(gs);
+      } catch (_) {}
+    }
+    return limpias;
+  }
+
+  function lptEjecutarRenderSeguro() {
+    if (typeof window.renderSessionsList !== 'function') return;
+    lptSanearTodasLasFuentes();
+    lptEnRenderSeguro = true;
+    try {
+      window.renderSessionsList();
+    } catch (_) {
+    } finally {
+      lptEnRenderSeguro = false;
+    }
+  }
+
+  function lptInstalarWrapperRender() {
+    if (typeof window.renderSessionsList !== 'function' || window.renderSessionsList.__lptBlindadaV2) return;
+    const originalRender = window.renderSessionsList;
+    const wrappedRender = function (...args) {
+      lptSanearTodasLasFuentes();
+      lptEnRenderSeguro = true;
+      try {
+        return originalRender.apply(this, args);
+      } finally {
+        lptEnRenderSeguro = false;
+      }
+    };
+    wrappedRender.__lptBlindadaV2 = true;
+    window.renderSessionsList = wrappedRender;
+  }
+
+  let lptGuardando = false;
+  let lptUltimoHashEnviado = '';
+
+  function lptAplicarEstadoLocal(arr, desdeRemoto) {
+    const limpias = lptDeduplicarSesiones(arr);
+    try {
+      if (typeof state !== 'undefined' && state) {
+        state.readingSessions = limpias;
+      }
+    } catch (_) {}
+    if (!desdeRemoto && typeof saveSessions === 'function') {
+      try { saveSessions(limpias); } catch (_) {}
+    }
+    try {
+      Storage.prototype.setItem.call(localStorage, CLAVE_SESIONES, JSON.stringify(limpias));
+    } catch (_) {
+      try { localStorage.setItem(CLAVE_SESIONES, JSON.stringify(limpias)); } catch (_) {}
+    }
+    lptInstalarWrapperRender();
+    lptEjecutarRenderSeguro();
+    lptActualizarConteo();
+    return limpias;
+  }
+
+  function lptSincronizarNube(arr, fichas) {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') return;
+    const listaFichas = Array.isArray(fichas) ? fichas : lptLeerFichasBitacora();
+    const payloadObj = { sesiones: arr, fichasBitacora: listaFichas, updatedAt: Date.now() };
+    const hash = JSON.stringify({ sesiones: arr, fichasBitacora: listaFichas });
+    if (hash === lptUltimoHashEnviado) return;
+    lptUltimoHashEnviado = hash;
+
+    try {
+      if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = true;
+      const ref = firebase.database().ref(RUTA_RTDB);
+      const prom = typeof ref.update === 'function' ? ref.update(payloadObj) : ref.set(payloadObj);
+      const liberar = () => {
+        setTimeout(() => {
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+        }, 300);
+      };
+      if (prom && typeof prom.finally === 'function') prom.finally(liberar);
+      else if (prom && typeof prom.then === 'function') prom.then(liberar, liberar);
+      else liberar();
+    } catch (_) {
+      if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+    }
+  }
+
+  function lptGuardarLocalYNube(listaSesiones, fichaNueva) {
+    if (lptGuardando) return;
+    lptGuardando = true;
+    try {
+      const arrSesiones = lptAplicarEstadoLocal(
+        Array.isArray(listaSesiones) ? listaSesiones : lptLeerSesiones(),
+        false
+      );
+
+      let fichas = lptLeerFichasBitacora();
+      if (fichaNueva && typeof fichaNueva === 'object') {
+        const idxExist = fichas.findIndex(
+          (f) => lptNorm(f.titulo || f.obra) === lptNorm(fichaNueva.titulo || fichaNueva.obra)
+        );
+        if (idxExist >= 0) fichas[idxExist] = Object.assign({}, fichas[idxExist], fichaNueva);
+        else fichas.unshift(fichaNueva);
+        lptGuardarFichasBitacora(fichas);
+      }
+
+      lptSincronizarNube(arrSesiones, fichas);
+    } finally {
+      setTimeout(() => { lptGuardando = false; }, 160);
+    }
+  }
+
+  window.lptSubirSesionesNube = function () {
+    lptSincronizarNube(lptLeerSesiones(), lptLeerFichasBitacora());
+  };
+
+  function lptConectarEscuchaRemota() {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') {
+      setTimeout(lptConectarEscuchaRemota, 800);
+      return;
+    }
+    if (window.__lptRtdbListenerAttached) return;
+    window.__lptRtdbListenerAttached = true;
+
+    try {
+      const ref = firebase.database().ref(RUTA_RTDB);
+      ref.on('value', (snap) => {
+        if (lptGuardando) return;
+        const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+        if (!val) return;
+
+        if (Array.isArray(val.fichasBitacora)) {
+          lptGuardarFichasBitacora(val.fichasBitacora);
+        }
+
+        const remotas = lptExtraerSesionesRemotas(val);
+        if (!remotas) return;
+
+        const actuales = lptLeerSesiones();
+        const remJson = JSON.stringify(remotas);
+        const locJson = JSON.stringify(actuales);
+        if (remJson !== locJson) {
+          lptUltimoHashEnviado = JSON.stringify({ sesiones: remotas, fichasBitacora: lptLeerFichasBitacora() });
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+          lptAplicarEstadoLocal(remotas, true);
+        }
+      });
+    } catch (_) {
+      window.__lptRtdbListenerAttached = false;
+    }
+  }
+
+  function lptObtenerLogoHTML() {
+    if (typeof getLogoHTML === 'function') {
+      try {
+        const h = getLogoHTML('w-12 h-12');
+        if (h) return h;
+      } catch (_) {}
+    }
+    if (typeof DEFAULT_LOGO_SVG !== 'undefined' && DEFAULT_LOGO_SVG) {
+      return `<div style="width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;">${DEFAULT_LOGO_SVG}</div>`;
+    }
+    return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
+  }
+
+  function lptObtenerFichaYDerivadas() {
+    const fichas = lptLeerFichasBitacora();
+    const capturada = lptCapturarFichaDesdeFormulario();
+    let titulo = capturada?.titulo || '';
+
+    if (!titulo) {
+      const viewRoot = document.getElementById('view-root');
+      if (viewRoot) {
+        for (const h of viewRoot.querySelectorAll('h1, h2, h3')) {
+          if (h.closest('[id*="semillas"], [class*="semillas"]')) continue;
+          const t = (h.textContent || '').trim();
+          if (t && !/^mi bitácora$/i.test(t) && !lptEsSemillas(t)) {
+            titulo = t;
+            break;
+          }
+        }
+      }
+    }
+
+    const sesiones = lptLeerSesiones();
+    if (!titulo && sesiones.length) {
+      titulo = sesiones[0].obra || sesiones[0].titulo || sesiones[0].libro || 'Lectura en Mi Bitácora';
+    }
+    if (!titulo) titulo = 'Lectura en Mi Bitácora';
+
+    const tNorm = lptNorm(titulo);
+    const fichaGuardada = fichas.find((f) => {
+      const fn = lptNorm(f.titulo || f.obra || '');
+      return fn && (fn.includes(tNorm) || tNorm.includes(fn));
+    });
+
+    const fichaCombinada = Object.assign({}, fichaGuardada?.campos || {}, capturada?.campos || {});
+
+    const derivadas = sesiones.filter((s) => {
+      const obraS = lptNorm(s.obra || s.titulo || s.libro || s.title || '');
+      if (lptEsSemillas(obraS)) return false;
+      if (!tNorm) return true;
+      return obraS.includes(tNorm) || tNorm.includes(obraS);
+    });
+
+    return { titulo, fichaCampos: fichaCombinada, derivadas };
+  }
+
+  function lptImprimirLecturaYSesiones() {
+    const { titulo, fichaCampos, derivadas } = lptObtenerFichaYDerivadas();
+    const entradas = Object.entries(fichaCampos).filter(([, v]) => String(v || '').trim() !== '');
+
+    const htmlFicha = entradas.length
+      ? `<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #dcd6c8;border-radius:10px;overflow:hidden;font-size:13px;">
+          <tbody>
+            ${entradas
+              .map(
+                ([k, v]) => `
+                  <tr>
+                    <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;font-weight:700;color:#1f4d3a;width:36%;vertical-align:top;">${lptEsc(k)}</td>
+                    <td style="padding:7px 10px;border-bottom:1px solid #ece5d8;color:#1e2420;white-space:pre-line;vertical-align:top;">${lptEsc(v)}</td>
+                  </tr>
+                `
+              )
+              .join('')}
+          </tbody>
+        </table>`
+      : `<p style="font-size:13px;color:#5c635e;">Ficha de lectura seleccionada.</p>`;
+
+    const htmlSesiones = derivadas.length
+      ? derivadas
+          .map((s, idx) => {
+            const num = s.sessionNumber ?? s.numero ?? s.num ?? (idx + 1);
+            const tit = s.obra || s.titulo || s.libro || titulo;
+            const fecha = s.date || s.fecha || '';
+            const avance = s.avance || s.pages || s.paginas || '';
+            const pers = Array.isArray(s.characters) ? s.characters.join(', ') : (s.characters || s.personajes || '');
+            const citas = s.quotes || s.citas || '';
+            const notas = s.notas || s.themes || s.temas || '';
+            const calif = s.rating || s.calificacion || '';
+            return `
+              <div style="border:1px solid #dcd6c8;border-radius:10px;padding:14px;margin-bottom:12px;background:#fffdf9;">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
+                  <strong style="color:#1f4d3a;font-size:14px;">Sesión N.º ${lptEsc(num)} · ${lptEsc(tit)}</strong>
+                  <span style="font-size:12px;color:#5c635e;">${lptEsc(fecha)}${calif ? ` · ${lptEsc(calif)}★` : ''}</span>
+                </div>
+                ${avance ? `<div style="font-size:12.5px;margin-top:5px;"><strong>Avance:</strong> ${lptEsc(avance)}</div>` : ''}
+                ${pers ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Personajes:</strong> ${lptEsc(pers)}</div>` : ''}
+                ${citas ? `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b86b28;background:#fbf8f3;font-style:italic;font-size:12.5px;">${lptEsc(citas)}</blockquote>` : ''}
+                ${notas ? `<div style="font-size:12.5px;margin-top:6px;white-space:pre-line;"><strong>Notas y análisis:</strong> ${lptEsc(notas)}</div>` : ''}
+              </div>
+            `;
+          })
+          .join('')
+      : `<p style="font-size:13px;color:#5c635e;">Aún no hay sesiones vinculadas a esta lectura.</p>`;
+
+    const logoHtml = lptObtenerLogoHTML();
+    const htmlDoc = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${lptEsc(titulo)} — Ficha y Sesiones</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;padding:28px;color:#1e2420;background:#fbf8f3;line-height:1.55;max-width:860px;margin:0 auto;}
+      .hdr{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:2px solid #1f4d3a;margin-bottom:18px;}
+      .brand{display:flex;align-items:center;gap:12px;}
+      .brand-title{margin:0;font-size:18px;font-weight:700;color:#1f4d3a;}
+      .brand-sub{margin:2px 0 0 0;font-size:12px;color:#6b6257;}
+      h1.obra-titulo{margin:8px 0 16px 0;font-size:21px;color:#1f4d3a;}
+      h2.sec-titulo{margin:20px 0 10px 0;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#b86b28;border-bottom:1px solid #e3dacb;padding-bottom:4px;}
+      @media print{body{background:#fff;padding:12px;}}
+    </style></head><body>
+      <div class="hdr">
+        <div class="brand">
+          ${logoHtml}
+          <div>
+            <p class="brand-title">MI BITÁCORA — Letras Para Todos</p>
+            <p class="brand-sub">Leer, pensar, sentir y escribir</p>
+          </div>
+        </div>
+        <div style="font-size:12px;color:#6b6257;">Fecha: ${lptEsc(new Date().toLocaleDateString('es-CO'))}</div>
+      </div>
+      <h1 class="obra-titulo">${lptEsc(titulo)}</h1>
+      <h2 class="sec-titulo">Ficha técnica de la lectura</h2>
+      ${htmlFicha}
+      <h2 class="sec-titulo">Sesiones derivadas de esta lectura (${derivadas.length})</h2>
+      ${htmlSesiones}
+      <script>window.onload=function(){setTimeout(function(){window.print();},120);window.onafterprint=function(){window.close();};};<\/script>
+    </body></html>`;
+
+    const win = window.open('', '_blank', 'width=940,height=740');
+    if (win) {
+      win.document.open();
+      win.document.write(htmlDoc);
+      win.document.close();
+    } else {
+      window.print();
+    }
+  }
+
+  function lptResolverIndiceTarjeta(btn, lista) {
+    const tarjeta = btn
+      ? btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div')
+      : null;
+    if (tarjeta) {
+      const idxAttr = tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index;
+      if (idxAttr !== undefined && idxAttr !== null && idxAttr !== '') {
+        const n = Number(idxAttr);
+        if (!Number.isNaN(n) && lista[n]) return n;
+      }
+      const idAttr = tarjeta.dataset.sessionId;
+      if (idAttr) {
+        const foundById = lista.findIndex((x) => x && String(x.id) === String(idAttr));
+        if (foundById !== -1) return foundById;
+      }
+    }
+    return lista.length ? 0 : -1;
+  }
+
+  function lptAbrirModuloEdicionCompleta(idx, lista) {
+    const sesion = lptNormalizarSesion(lista[idx], idx);
+    if (!sesion) return;
+
+    const existente = document.getElementById('lpt-modal-edicion-completa');
+    if (existente) existente.remove();
+
+    const obraVal = sesion.obra || sesion.titulo || '';
+    const numVal = sesion.sessionNumber ?? sesion.numero ?? sesion.num ?? (idx + 1);
+    const fechaVal = sesion.date || sesion.fecha || '';
+    const avanceVal = sesion.avance || sesion.pages || '';
+    const persVal = Array.isArray(sesion.characters) ? sesion.characters.join(', ') : (sesion.personajes || '');
+    const citasVal = sesion.quotes || sesion.citas || '';
+    const notasVal = sesion.notas || sesion.themes || '';
+    const califVal = sesion.rating || sesion.calificacion || 5;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'lpt-modal-edicion-completa';
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:99999;background:rgba(18,24,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:620px;max-height:90vh;overflow-y:auto;background:#fbf8f3;color:#1e2420;border:1px solid #d6cfc2;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;border-bottom:1px solid #e5dfd3;padding-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${lptObtenerLogoHTML()}
+            <div>
+              <h3 style="margin:0;font-size:17px;color:#1f4d3a;">Editar sesión de lectura</h3>
+              <p style="margin:2px 0 0 0;font-size:12px;color:#6b6257;">Actualiza los campos y sincroniza entre dispositivos</p>
+            </div>
+          </div>
+          <button type="button" id="lpt-ed-cerrar" style="border:none;background:#e8e2d5;color:#1e2420;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:600;">✕</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Obra / Título</label>
+            <input id="lpt-ed-obra" type="text" value="${lptEsc(obraVal)}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">N.º sesión</label>
+            <input id="lpt-ed-num" type="text" value="${lptEsc(numVal)}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 120px;gap:10px;margin-bottom:10px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Fecha</label>
+            <input id="lpt-ed-fecha" type="text" value="${lptEsc(fechaVal)}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Avance / Páginas</label>
+            <input id="lpt-ed-avance" type="text" value="${lptEsc(avanceVal)}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Calificación</label>
+            <select id="lpt-ed-calif" style="width:100%;padding:8px 8px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">
+              ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${Number(califVal) === n ? 'selected' : ''}>${n} ★</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Personajes (separados por coma)</label>
+          <input id="lpt-ed-pers" type="text" value="${lptEsc(persVal)}" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;" />
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Citas destacadas</label>
+          <textarea id="lpt-ed-citas" rows="2" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${lptEsc(citasVal)}</textarea>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Temas y notas</label>
+          <textarea id="lpt-ed-notas" rows="3" style="width:100%;padding:8px 10px;border:1px solid #cbbda7;border-radius:8px;background:#fff;">${lptEsc(notasVal)}</textarea>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" id="lpt-ed-cancelar" style="padding:8px 14px;border-radius:8px;border:1px solid #cbbda7;background:#fff;color:#1e2420;cursor:pointer;font-weight:600;">Cancelar</button>
+          <button type="button" id="lpt-ed-guardar" style="padding:8px 16px;border-radius:8px;border:none;background:#1f4d3a;color:#fbf8f3;cursor:pointer;font-weight:600;">Guardar y sincronizar</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const cerrar = () => overlay.remove();
+    overlay.querySelector('#lpt-ed-cerrar').addEventListener('click', cerrar);
+    overlay.querySelector('#lpt-ed-cancelar').addEventListener('click', cerrar);
+
+    overlay.querySelector('#lpt-ed-guardar').addEventListener('click', () => {
+      const nuevaObra = overlay.querySelector('#lpt-ed-obra').value.trim() || obraVal;
+      const nuevoNum = overlay.querySelector('#lpt-ed-num').value.trim();
+      const nuevaFecha = overlay.querySelector('#lpt-ed-fecha').value.trim();
+      const nuevoAvance = overlay.querySelector('#lpt-ed-avance').value.trim();
+      const nuevoPersTexto = overlay.querySelector('#lpt-ed-pers').value.trim();
+      const nuevasCitas = overlay.querySelector('#lpt-ed-citas').value.trim();
+      const nuevasNotas = overlay.querySelector('#lpt-ed-notas').value.trim();
+      const nuevaCalif = Number(overlay.querySelector('#lpt-ed-calif').value) || 5;
+
+      sesion.obra = nuevaObra;
+      sesion.titulo = nuevaObra;
+      if (nuevoNum !== '') {
+        sesion.sessionNumber = nuevoNum;
+        sesion.numero = nuevoNum;
+      }
+      if (nuevaFecha !== '') {
+        sesion.date = nuevaFecha;
+        sesion.fecha = nuevaFecha;
+      }
+      sesion.avance = nuevoAvance;
+      sesion.pages = nuevoAvance;
+      sesion.characters = nuevoPersTexto ? nuevoPersTexto.split(',').map((c) => c.trim()).filter(Boolean) : [];
+      sesion.personajes = sesion.characters.join(', ');
+      sesion.quotes = nuevasCitas;
+      sesion.citas = nuevasCitas;
+      sesion.notas = nuevasNotas;
+      sesion.themes = nuevasNotas;
+      sesion.rating = nuevaCalif;
+      sesion.calificacion = nuevaCalif;
+      sesion.updatedAt = Date.now();
+
+      lista[idx] = sesion;
+      cerrar();
+      lptGuardarLocalYNube(lista);
+    });
+  }
+
+  document.addEventListener('click', function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    if (btn.closest && btn.closest('#lpt-modal-edicion-completa')) return;
+
+    const txt = (btn.textContent || '').trim().toLowerCase();
+
+    if (txt.includes('guardar y sincronizar') || txt.includes('guardar registro') || txt === 'guardar') {
+      const fichaNueva = lptCapturarFichaDesdeFormulario();
+      setTimeout(() => {
+        lptGuardarLocalYNube(lptLeerSesiones(), fichaNueva);
+      }, 90);
+      return;
+    }
+
+    if (txt.includes('imprimir sesión') || txt === 'imprimir') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      lptImprimirLecturaYSesiones();
+      return;
+    }
+
+    if (txt === 'editar') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const lista = lptLeerSesiones();
+      const idx = lptResolverIndiceTarjeta(btn, lista);
+      if (idx < 0 || !lista[idx]) return;
+      lptAbrirModuloEdicionCompleta(idx, lista);
+      return;
+    }
+
+    if (txt === 'eliminar') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const lista = lptLeerSesiones();
+      const idx = lptResolverIndiceTarjeta(btn, lista);
+      if (idx < 0 || !lista[idx]) return;
+      const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
+      if (!confirm(`¿Eliminar "${nombre}"?`)) return;
+      lista.splice(idx, 1);
+      lptGuardarLocalYNube(lista);
+    }
+  }, true);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      lptInstalarWrapperRender();
+      lptEjecutarRenderSeguro();
+      lptConectarEscuchaRemota();
+      lptActualizarConteo();
+    }, 300);
+  });
+
+  lptInstalarWrapperRender();
+  lptEjecutarRenderSeguro();
+  lptConectarEscuchaRemota();
+  setInterval(() => {
+    lptInstalarWrapperRender();
+    lptSanearTodasLasFuentes();
+    lptActualizarConteo();
+  }, 1500);
+})();
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
