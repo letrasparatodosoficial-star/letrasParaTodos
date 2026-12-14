@@ -20791,7 +20791,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
           <div class="lpt-ses-meta">
             Fecha: ${escapeHtml(s.date)} ${s.pages ? '· Avance: ' + escapeHtml(s.pages) : ''}
           </div>
-          ${s.characters && s.characters.length ? `<div style="font-size:12.5px;"><strong>Personajes:</strong> ${escapeHtml(s.characters.join(', '))}</div>` : ''}
+          ${(Array.isArray(s.characters) ? s.characters : (typeof s.characters === 'string' && s.characters.trim() ? s.characters.split(',').map(x => x.trim()).filter(Boolean) : [])).length ? `<div style="font-size:12.5px;"><strong>Personajes:</strong> ${escapeHtml((Array.isArray(s.characters) ? s.characters : (typeof s.characters === 'string' && s.characters.trim() ? s.characters.split(',').map(x => x.trim()).filter(Boolean) : [])).join(', '))}</div>` : ''}
           ${s.themes ? `<div style="font-size:12.5px;"><strong>Temas y notas:</strong> ${escapeHtml(s.themes)}</div>` : ''}
           ${s.quotes && s.quotes.length ? `<div style="font-size:12.5px;"><strong>Citas:</strong> “${escapeHtml(s.quotes.join('” / “'))}”</div>` : ''}
           ${vocabText ? `<div style="font-size:12.5px;"><strong>Vocabulario:</strong> ${escapeHtml(vocabText)}</div>` : ''}
