@@ -21374,7 +21374,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
         } finally {
           setTimeout(() => {
             bloqueandoSync = false;
-            decorarTarjetasModal();
+           if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
           }, 300);
         }
       }
@@ -21382,13 +21382,13 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    decorarTarjetasModal();
+    if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
     escucharNube();
 
     const obs = new MutationObserver(() => {
       if (!bloqueandoSync) {
         clearTimeout(obs._timer);
-        obs._timer = setTimeout(decorarTarjetasModal, 120);
+        obs._timer = setTimeout(() => { if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} } }, 120);
       }
     });
     obs.observe(document.body, { childList: true, subtree: true });
