@@ -21373,6 +21373,27 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     return t.includes('semillas de palabras') || t.includes('comuna 8') || t.includes('talleres registrados');
   }
 
+  function lptNormalizarPersonajesEnLista(lista) {
+    if (!Array.isArray(lista)) return [];
+    lista.forEach((s) => {
+      if (!s || typeof s !== 'object') return;
+      if (!Array.isArray(s.characters)) {
+        if (typeof s.characters === 'string' && s.characters.trim()) {
+          s.characters = s.characters.split(',').map((c) => c.trim()).filter(Boolean);
+        } else if (typeof s.personajes === 'string' && s.personajes.trim()) {
+          s.characters = s.personajes.split(',').map((c) => c.trim()).filter(Boolean);
+        } else if (Array.isArray(s.personajes)) {
+          s.characters = s.personajes.map((c) => String(c || '').trim()).filter(Boolean);
+        } else {
+          s.characters = [];
+        }
+      } else {
+        s.characters = s.characters.map((c) => String(c || '').trim()).filter(Boolean);
+      }
+    });
+    return lista;
+  }
+
   function lptClaveUnicaSesion(s, idx) {
     if (!s || typeof s !== 'object') return 'idx_' + idx;
     if (s.id !== undefined && s.id !== null && String(s.id).trim() !== '') {
@@ -21389,7 +21410,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     if (!Array.isArray(lista)) return [];
     const vistas = new Set();
     const limpias = [];
-    lista.forEach((item, i) => {
+    lptNormalizarPersonajesEnLista(lista).forEach((item, i) => {
       if (!item || typeof item !== 'object') return;
       if (lptEsSemillas(item.obra || item.titulo || item.title || '')) return;
       const clave = lptClaveUnicaSesion(item, i);
@@ -21463,7 +21484,11 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       if (ctrl.closest('[id*="semillas"], [class*="semillas"]')) return;
       const val = (ctrl.value || '').trim();
       if (!val) return;
-      const lbl = ctrl.closest('div, label')?.querySelector('label')?.textContent?.trim() || ctrl.placeholder || ctrl.name || ctrl.id;
+      const lbl =
+        ctrl.closest('div, label')?.querySelector('label')?.textContent?.trim() ||
+        ctrl.placeholder ||
+        ctrl.name ||
+        ctrl.id;
       if (lbl && !lptEsSemillas(lbl)) {
         campos[lbl] = val;
       }
@@ -21486,13 +21511,10 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   }
 
   function lptActualizarConteo() {
-    const sesiones = lptLeerSesiones();
-    const total = sesiones.length;
-
+    const total = lptLeerSesiones().length;
     if (typeof refreshDatalistAndFab === 'function') {
       try { refreshDatalistAndFab(); } catch (_) {}
     }
-
     document.querySelectorAll('button, a, span, div').forEach((el) => {
       if (el.children.length > 3) return;
       const txt = (el.textContent || '').trim();
@@ -21501,6 +21523,44 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
         if (sp) sp.textContent = `${total} ses.`;
       }
     });
+  }
+
+  function lptRenderizarSeguro() {
+    const limpias = lptLeerSesiones();
+    lptNormalizarPersonajesEnLista(limpias);
+    if (typeof window.renderSessionsList === 'function') {
+      try {
+        window.renderSessionsList();
+      } catch (err) {
+        if (err && /join is not a function/i.test(String(err.message || err))) {
+          lptNormalizarPersonajesEnLista(limpias);
+          try { window.renderSessionsList(); } catch (_) {}
+        }
+      }
+    }
+  }
+
+  function lptInstalarWrapperRender() {
+    if (typeof window.renderSessionsList !== 'function' || window.renderSessionsList.__lptBlindada) return;
+    const originalRender = window.renderSessionsList;
+    const wrappedRender = function (...args) {
+      const actuales = lptLeerSesiones();
+      lptNormalizarPersonajesEnLista(actuales);
+      try {
+        if (typeof state !== 'undefined' && state && Array.isArray(state.readingSessions)) {
+          lptNormalizarPersonajesEnLista(state.readingSessions);
+        }
+      } catch (_) {}
+      if (typeof getSessions === 'function') {
+        try {
+          const gs = getSessions();
+          if (Array.isArray(gs)) lptNormalizarPersonajesEnLista(gs);
+        } catch (_) {}
+      }
+      return originalRender.apply(this, args);
+    };
+    wrappedRender.__lptBlindada = true;
+    window.renderSessionsList = wrappedRender;
   }
 
   let lptGuardando = false;
@@ -21521,9 +21581,8 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     } catch (_) {
       try { localStorage.setItem(CLAVE_SESIONES, JSON.stringify(limpias)); } catch (_) {}
     }
-    if (typeof renderSessionsList === 'function') {
-      try { renderSessionsList(); } catch (_) {}
-    }
+    lptInstalarWrapperRender();
+    lptRenderizarSeguro();
     lptActualizarConteo();
     return limpias;
   }
@@ -21658,11 +21717,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       return fn && (fn.includes(tNorm) || tNorm.includes(fn));
     });
 
-    const fichaCombinada = Object.assign(
-      {},
-      fichaGuardada?.campos || {},
-      capturada?.campos || {}
-    );
+    const fichaCombinada = Object.assign({}, fichaGuardada?.campos || {}, capturada?.campos || {});
 
     const derivadas = sesiones.filter((s) => {
       const obraS = lptNorm(s.obra || s.titulo || s.libro || s.title || '');
@@ -21693,7 +21748,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
               .join('')}
           </tbody>
         </table>`
-      : `<p style="font-size:13px;color:#5c635e;">Completa los campos de la ficha técnica en Mi Bitácora para verlos aquí.</p>`;
+      : `<p style="font-size:13px;color:#5c635e;">Ficha de lectura seleccionada.</p>`;
 
     const htmlSesiones = derivadas.length
       ? derivadas
@@ -21702,7 +21757,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
             const tit = s.obra || s.titulo || s.libro || titulo;
             const fecha = s.date || s.fecha || '';
             const avance = s.avance || s.pages || s.paginas || '';
-            const pers = s.characters || s.personajes || '';
+            const pers = Array.isArray(s.characters) ? s.characters.join(', ') : (s.characters || s.personajes || '');
             const citas = s.quotes || s.citas || '';
             const notas = s.notas || s.themes || s.temas || '';
             const calif = s.rating || s.calificacion || '';
@@ -21770,7 +21825,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       const fichaNueva = lptCapturarFichaDesdeFormulario();
       setTimeout(() => {
         lptGuardarLocalYNube(lptLeerSesiones(), fichaNueva);
-      }, 80);
+      }, 90);
       return;
     }
 
@@ -21783,19 +21838,19 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
 
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
+      lptInstalarWrapperRender();
       lptConectarEscuchaRemota();
       lptActualizarConteo();
     }, 300);
   });
 
+  lptInstalarWrapperRender();
   lptConectarEscuchaRemota();
-  setInterval(lptActualizarConteo, 1500);
-})(); 
-  s.characters = Array.isArray(s.characters)
-  ? s.characters
-  : (typeof s.characters === 'string' && s.characters.trim()
-      ? s.characters.split(',').map((c) => c.trim()).filter(Boolean)
-      : []);                                                                                           
+  setInterval(() => {
+    lptInstalarWrapperRender();
+    lptActualizarConteo();
+  }, 1500);
+})();
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
