@@ -21344,6 +21344,136 @@ lptRefrescarModalSesiones = function () {
 };
 
 setInterval(lptInyectarBotonesTarjetaSesion, 900);
+ (function lptParcheDefinitivoLecturaPorSesion() {
+  if (window.__lptParcheLecturaActivo) return;
+  window.__lptParcheLecturaActivo = true;
+
+  function lptLeerSesiones() {
+    if (typeof getSessions === 'function') {
+      try {
+        const s = getSessions();
+        if (Array.isArray(s)) return s;
+      } catch (_) {}
+    }
+    try {
+      const raw = localStorage.getItem('lpt_lectura_sesiones_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && Array.isArray(parsed.sesiones)) return parsed.sesiones;
+        if (parsed && Array.isArray(parsed.items)) return parsed.items;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function lptGuardarLocalYNube(lista) {
+    const arr = Array.isArray(lista) ? lista : lptLeerSesiones();
+    if (typeof saveSessions === 'function') {
+      try { saveSessions(arr); } catch (_) {}
+    }
+    try {
+      localStorage.setItem('lpt_lectura_sesiones_v1', JSON.stringify(arr));
+    } catch (_) {}
+
+    if (typeof lptSubirSesionesNube === 'function') {
+      try { lptSubirSesionesNube(arr); } catch (_) {}
+    } else if (typeof firebase !== 'undefined' && firebase.database && typeof RUTA_RTDB !== 'undefined') {
+      try {
+        firebase.database().ref(RUTA_RTDB).update({ sesiones: arr, updatedAt: Date.now() }).catch(() => {});
+      } catch (_) {}
+    }
+
+    if (typeof refreshDatalistAndFab === 'function') {
+      try { refreshDatalistAndFab(); } catch (_) {}
+    }
+    if (typeof renderSessionsList === 'function') {
+      try { renderSessionsList(); } catch (_) {}
+    }
+  }
+
+  function lptImprimirElemento(el) {
+    const objetivo = el
+      ? el.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .modal-content, .lpt-modal, article, section, .card')
+      : null;
+    const htmlContenido = objetivo ? objetivo.innerHTML : '';
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.open();
+    win.document.write(
+      `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>Sesión de lectura</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1e2420;line-height:1.55}button,input,select{display:none!important}</style></head><body>${htmlContenido || document.body.innerHTML}<script>window.onload=function(){window.print();window.onafterprint=function(){window.close();};};<\/script></body></html>`
+    );
+    win.document.close();
+  }
+
+  document.addEventListener('click', function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim().toLowerCase();
+
+    if (txt.includes('guardar y sincronizar') || txt === 'guardar') {
+      const lista = lptLeerSesiones();
+      lptGuardarLocalYNube(lista);
+      return;
+    }
+
+    if (txt.includes('imprimir sesión') || txt === 'imprimir') {
+      ev.preventDefault();
+      lptImprimirElemento(btn);
+      return;
+    }
+
+    if (txt === 'editar') {
+      ev.preventDefault();
+      const lista = lptLeerSesiones();
+      const tarjeta = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, div');
+      const idxAttr = tarjeta ? (tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index) : null;
+      const idx = idxAttr !== null && idxAttr !== undefined ? Number(idxAttr) : 0;
+      const sesion = lista[idx];
+      if (!sesion) return;
+
+      const obraActual = sesion.obra || sesion.titulo || sesion.libro || '';
+      const avanceActual = sesion.avance || sesion.pages || sesion.paginas || '';
+      const notasActual = sesion.notas || sesion.themes || sesion.temas || '';
+
+      const nuevaObra = prompt('Editar obra / título:', obraActual);
+      if (nuevaObra === null) return;
+      const nuevoAvance = prompt('Editar avance / páginas:', avanceActual);
+      if (nuevoAvance === null) return;
+      const nuevasNotas = prompt('Editar notas / temas:', notasActual);
+      if (nuevasNotas === null) return;
+
+      sesion.obra = nuevaObra;
+      if ('titulo' in sesion) sesion.titulo = nuevaObra;
+      sesion.avance = nuevoAvance;
+      if ('pages' in sesion) sesion.pages = nuevoAvance;
+      sesion.notas = nuevasNotas;
+      if ('themes' in sesion) sesion.themes = nuevasNotas;
+      sesion.updatedAt = Date.now();
+
+      lptGuardarLocalYNube(lista);
+      return;
+    }
+
+    if (txt === 'eliminar') {
+      ev.preventDefault();
+      const lista = lptLeerSesiones();
+      const tarjeta = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, div');
+      const idxAttr = tarjeta ? (tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index) : null;
+      const idx = idxAttr !== null && idxAttr !== undefined ? Number(idxAttr) : 0;
+      if (!lista[idx]) return;
+
+      const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
+      if (!confirm(`¿Eliminar "${nombre}"?`)) return;
+
+      lista.splice(idx, 1);
+      lptGuardarLocalYNube(lista);
+    }
+  }, true);
+})();     
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
