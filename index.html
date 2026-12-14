@@ -21297,6 +21297,53 @@ window.lptImprimirModalSesion = function (btnEl) {
   win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>Imprimir sesión de lectura</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1c1917;line-height:1.5}.tarjeta-impresion{border:1px solid #d6d3d1;border-radius:12px;padding:16px}</style></head><body><div class="tarjeta-impresion">${htmlTarjeta}</div><script>window.onload=function(){window.print();window.onafterprint=function(){window.close();};};<\/script></body></html>`);
   win.document.close();
 };
+      function lptInyectarBotonesTarjetaSesion() {
+  try {
+    const lista = typeof getSessions === 'function' ? getSessions() : [];
+    const contenedor =
+      document.getElementById('lpt-ses-results') ||
+      document.querySelector('#lpt-ses-tab-list') ||
+      document.body;
+    if (!contenedor) return;
+
+    const tarjetas = contenedor.querySelectorAll(
+      '[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card'
+    );
+
+    tarjetas.forEach((tarjeta, idx) => {
+      if (tarjeta.querySelector('.lpt-acciones-cuatro-botones')) return;
+      const idxReal = Number(tarjeta.dataset.sessionIndex ?? tarjeta.dataset.index ?? idx);
+      const barra = document.createElement('div');
+      barra.className = 'lpt-acciones-cuatro-botones mt-2 pt-2 border-t flex flex-wrap items-center gap-2 no-print';
+      barra.style.borderColor = 'var(--border-subtle, #e5e7eb)';
+
+      barra.innerHTML = `
+        <button type="button" onclick="window.lptGuardarModalSesion && window.lptGuardarModalSesion()" class="px-2.5 py-1 rounded text-xs font-medium bg-emerald-700 text-white hover:bg-emerald-800">
+          Guardar
+        </button>
+        <button type="button" onclick="window.lptEditarModalSesion && window.lptEditarModalSesion(${idxReal})" class="px-2.5 py-1 rounded text-xs font-medium bg-amber-600 text-white hover:bg-amber-700">
+          Editar
+        </button>
+        <button type="button" onclick="window.lptImprimirModalSesion && window.lptImprimirModalSesion(this)" class="px-2.5 py-1 rounded text-xs font-medium bg-stone-700 text-white hover:bg-stone-800">
+          Imprimir
+        </button>
+        <button type="button" onclick="window.lptEliminarModalSesion && window.lptEliminarModalSesion(${idxReal})" class="px-2.5 py-1 rounded text-xs font-medium bg-red-600 text-white hover:bg-red-700">
+          Eliminar
+        </button>
+      `;
+
+      tarjeta.appendChild(barra);
+    });
+  } catch (_) {}
+}
+
+const _lptRefrescarPrevio = typeof lptRefrescarModalSesiones === 'function' ? lptRefrescarModalSesiones : null;
+lptRefrescarModalSesiones = function () {
+  if (_lptRefrescarPrevio) _lptRefrescarPrevio();
+  setTimeout(lptInyectarBotonesTarjetaSesion, 120);
+};
+
+setInterval(lptInyectarBotonesTarjetaSesion, 900);
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
