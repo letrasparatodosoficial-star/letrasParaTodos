@@ -23082,24 +23082,52 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
         } finally {
           setTimeout(() => {
             bloqueandoSync = false;
-           if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
-          }, 300);
+          }, 400);
         }
       }
     });
   }
 
-  window.addEventListener('DOMContentLoaded', () => {
-    if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
-    escucharNube();
+  let _decorandoModal = false;
+  function decorarSeguro() {
+    if (_decorandoModal || bloqueandoSync) return;
+    if (typeof decorarTarjetasModal !== 'function') return;
+    _decorandoModal = true;
+    try {
+      decorarTarjetasModal();
+    } catch (_) {
+    } finally {
+      setTimeout(() => {
+        _decorandoModal = false;
+      }, 150);
+    }
+  }
 
-    const obs = new MutationObserver(() => {
-      if (!bloqueandoSync) {
-        clearTimeout(obs._timer);
-        obs._timer = setTimeout(() => { if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} } }, 120);
-      }
+  window.addEventListener('DOMContentLoaded', () => {
+    decorarSeguro();
+    if (typeof escucharNube === 'function') {
+      try { escucharNube(); } catch (_) {}
+    }
+
+    const obs = new MutationObserver((mutations) => {
+      if (bloqueandoSync || _decorandoModal) return;
+      // Solo reaccionar si se añadió algún modal o tarjeta relevante, evitando auto-bucles
+      const hayCambioRelevante = mutations.some((m) =>
+        Array.from(m.addedNodes).some(
+          (n) => n && n.nodeType === 1 && (n.id === 'modal-root' || n.closest?.('#modal-root') || n.querySelector?.('[class*="modal"], [id*="modal"]'))
+        )
+      );
+      if (!hayCambioRelevante) return;
+
+      clearTimeout(obs._timer);
+      obs._timer = setTimeout(() => {
+        decorarSeguro();
+      }, 250);
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+
+    if (document.body) {
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
   });
 })();
 </script>
