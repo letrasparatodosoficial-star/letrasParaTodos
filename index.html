@@ -23039,7 +23039,19 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       persistirLocalYNube(lista);
     }
   }, true);
-
+(function ocultarGuardarEImprimirEnTarjeta() {
+    function limpiar() {
+      document.querySelectorAll('.lpt-ses-card button').forEach((btn) => {
+        const txt = (btn.textContent || '').trim().toLowerCase();
+        if (txt === 'guardar' || txt === 'imprimir') {
+          btn.style.display = 'none';
+        }
+      });
+    }
+    limpiar();
+    const obs = new MutationObserver(limpiar);
+    obs.observe(document.body, { childList: true, subtree: true });
+  })();
   escucharCambiosRemotos();
   setTimeout(() => refrescarUI(leerSesionesLimpias()), 350);
 })();
