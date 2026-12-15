@@ -20711,7 +20711,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     const all = getSessions();
     all.unshift(record);
     saveSessions(all);
-    lptSubirSesionesNube(all);
+    if (typeof window.lptSubirSesionesNube === 'function') { window.lptSubirSesionesNube(all); }
 
     statusEl.textContent = `Sesión N.° ${sessionNumber} guardada (${vocabList.length} término(s) enviados al glosario).`;
     refreshDatalistAndFab();
@@ -20757,8 +20757,8 @@ window.sincronizarBitacoraNube = async function (payloadData) {
           s.obra,
           s.pages,
           s.themes,
-          (s.characters || []).join(' '),
-          (s.quotes || []).join(' '),
+          (Array.isArray(s.characters) ? s.characters : (typeof s.characters === 'string' ? s.characters.split(',') : [])).join(' '),
+(Array.isArray(s.quotes) ? s.quotes : (typeof s.quotes === 'string' ? s.quotes.split(/\s*(?:\/|\n|\|)\s*/) : [])).join(' '),
           (s.vocabulary || []).map(v => `${v.term} ${v.definition}`).join(' ')
         ].join(' ').toLowerCase();
         if (!blob.includes(fText)) return false;
@@ -20792,7 +20792,6 @@ window.sincronizarBitacoraNube = async function (payloadData) {
             Fecha: ${escapeHtml(s.date)} ${s.pages ? '· Avance: ' + escapeHtml(s.pages) : ''}
           </div>
           ${(Array.isArray(s.characters) ? s.characters : (typeof s.characters === 'string' && s.characters.trim() ? s.characters.split(',').map(x => x.trim()).filter(Boolean) : [])).length ? `<div style="font-size:12.5px;"><strong>Personajes:</strong> ${escapeHtml((Array.isArray(s.characters) ? s.characters : (typeof s.characters === 'string' && s.characters.trim() ? s.characters.split(',').map(x => x.trim()).filter(Boolean) : [])).join(', '))}</div>` : ''}
-          ${s.themes ? `<div style="font-size:12.5px;"><strong>Temas y notas:</strong> ${escapeHtml(s.themes)}</div>` : ''}
           ${s.quotes && s.quotes.length ? `<div style="font-size:12.5px;"><strong>Citas:</strong> “${escapeHtml(s.quotes.join('” / “'))}”</div>` : ''}
           ${vocabText ? `<div style="font-size:12.5px;"><strong>Vocabulario:</strong> ${escapeHtml(vocabText)}</div>` : ''}
         </div>
