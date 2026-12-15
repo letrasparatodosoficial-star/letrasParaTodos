@@ -22557,6 +22557,381 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     lptActualizarConteo();
   }, 1500);
 })();
+  (function lptSincronizacionYAccionesNucleo() {
+  if (window.__lptNucleoListo) return;
+  window.__lptNucleoListo = true;
+
+  const KEY_SESIONES = 'lpt_lectura_sesiones_v1';
+  const KEY_FICHAS = 'lpt_bitacora_lecturas_v1';
+
+  function normTxt(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function escHtml(v) {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function esSemillas(txt) {
+    const t = normTxt(txt);
+    return t.includes('semillas de palabras') || t.includes('comuna 8') || t.includes('talleres registrados');
+  }
+
+  function aLista(val, sepRegex) {
+    if (Array.isArray(val)) return val.map((x) => String(x || '').trim()).filter(Boolean);
+    if (typeof val === 'string' && val.trim()) {
+      return val.split(sepRegex || /,\s*/).map((x) => x.trim()).filter(Boolean);
+    }
+    return [];
+  }
+
+  function normalizarSesion(s, i) {
+    if (!s || typeof s !== 'object') return null;
+    const c = Object.assign({}, s);
+    c.characters = aLista(c.characters ?? c.personajes, /,\s*/);
+    c.personajes = c.characters.join(', ');
+    c.quotes = aLista(c.quotes ?? c.citas, /\s*(?:\/|\n|\|)\s*/);
+    c.citas = c.quotes.join(' / ');
+    if (!c.obra && (c.titulo || c.title)) c.obra = c.titulo || c.title;
+    if (!c.titulo && c.obra) c.titulo = c.obra;
+    if (!c.date && c.fecha) c.date = c.fecha;
+    if (!c.fecha && c.date) c.fecha = c.date;
+    if (c.avance === undefined && c.pages !== undefined) c.avance = c.pages;
+    if (c.pages === undefined && c.avance !== undefined) c.pages = c.avance;
+    if (c.notas === undefined && c.themes !== undefined) c.notas = c.themes;
+    if (c.themes === undefined && c.notas !== undefined) c.themes = c.notas;
+    if (!c.id) c.id = 'ses_' + (i + 1) + '_' + Date.now();
+    return c;
+  }
+
+  function leerSesionesLimpias() {
+    let rawArr = [];
+    try {
+      if (typeof state !== 'undefined' && state && Array.isArray(state.readingSessions)) {
+        rawArr = state.readingSessions;
+      } else if (typeof getSessions === 'function') {
+        const gs = getSessions();
+        if (Array.isArray(gs)) rawArr = gs;
+      }
+    } catch (_) {}
+
+    if (!rawArr.length) {
+      try {
+        const saved = localStorage.getItem(KEY_SESIONES);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) rawArr = parsed;
+          else if (parsed && Array.isArray(parsed.sesiones)) rawArr = parsed.sesiones;
+        }
+      } catch (_) {}
+    }
+
+    const vistas = new Set();
+    const out = [];
+    (Array.isArray(rawArr) ? rawArr : []).forEach((item, i) => {
+      const n = normalizarSesion(item, i);
+      if (!n) return;
+      if (esSemillas(n.obra || n.titulo || n.title || '')) return;
+      const key = String(n.id || '') + '|' + normTxt(n.obra) + '|' + String(n.sessionNumber || n.numero || i);
+      if (vistas.has(key)) return;
+      vistas.add(key);
+      out.push(n);
+    });
+    return out;
+  }
+
+  function leerFichas() {
+    try {
+      const raw = localStorage.getItem(KEY_FICHAS);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter((x) => x && typeof x === 'object');
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function guardarFichas(arr) {
+    try {
+      Storage.prototype.setItem.call(localStorage, KEY_FICHAS, JSON.stringify(arr));
+    } catch (_) {}
+  }
+
+  function capturarFichaActual() {
+    const campos = {};
+    const root = document.getElementById('view-root') || document.body;
+    root.querySelectorAll('input, textarea, select').forEach((el) => {
+      if (el.closest('[id*="semillas"], [class*="semillas"]')) return;
+      const v = (el.value || '').trim();
+      if (!v) return;
+      const lbl = el.closest('div, label')?.querySelector('label')?.textContent?.trim() || el.placeholder || el.name || el.id;
+      if (lbl && !esSemillas(lbl)) campos[lbl] = v;
+    });
+    const titulo = campos['2. Ficha técnica — Título completo de la obra'] || campos['Título de la entrada de lectura'] || '';
+    if (!titulo && !Object.keys(campos).length) return null;
+    return {
+      id: 'ficha_' + normTxt(titulo || 'lectura_' + Date.now()),
+      titulo: titulo || 'Lectura en Mi Bitácora',
+      obra: titulo || 'Lectura en Mi Bitácora',
+      campos,
+      updatedAt: Date.now()
+    };
+  }
+
+  let sincronizando = false;
+  let ultimoEnvio = '';
+
+  function refrescarUI(arr) {
+    try {
+      if (typeof state !== 'undefined' && state) state.readingSessions = arr;
+    } catch (_) {}
+    try {
+      Storage.prototype.setItem.call(localStorage, KEY_SESIONES, JSON.stringify(arr));
+    } catch (_) {}
+    if (typeof window.renderSessionsList === 'function') {
+      try { window.renderSessionsList(); } catch (_) {}
+    }
+    if (typeof refreshDatalistAndFab === 'function') {
+      try { refreshDatalistAndFab(); } catch (_) {}
+    }
+    document.querySelectorAll('button, a, span, div').forEach((el) => {
+      if (el.children.length > 3) return;
+      const t = (el.textContent || '').trim();
+      if (/sesión de lectura/i.test(t) && /\d+\s*ses\.?/i.test(t)) {
+        const sp = Array.from(el.querySelectorAll('span')).find((n) => /^\d+\s*ses\.?$/i.test((n.textContent || '').trim()));
+        if (sp) sp.textContent = `${arr.length} ses.`;
+      }
+    });
+  }
+
+  function persistirLocalYNube(lista, fichaNueva) {
+    if (sincronizando) return;
+    sincronizando = true;
+    try {
+      const limpias = leerSesionesLimpias();
+      const base = Array.isArray(lista) ? lista.map((x, i) => normalizarSesion(x, i)).filter(Boolean) : limpias;
+      refrescarUI(base);
+
+      let fichas = leerFichas();
+      if (fichaNueva && typeof fichaNueva === 'object') {
+        const idx = fichas.findIndex((f) => normTxt(f.titulo || f.obra) === normTxt(fichaNueva.titulo || fichaNueva.obra));
+        if (idx >= 0) fichas[idx] = Object.assign({}, fichas[idx], fichaNueva);
+        else fichas.unshift(fichaNueva);
+        guardarFichas(fichas);
+      }
+
+      if (typeof firebase !== 'undefined' && firebase.database && typeof RUTA_RTDB !== 'undefined') {
+        const payload = { sesiones: base, fichasBitacora: fichas, updatedAt: Date.now() };
+        const hash = JSON.stringify({ sesiones: base, fichasBitacora: fichas });
+        if (hash !== ultimoEnvio) {
+          ultimoEnvio = hash;
+          try {
+            if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = true;
+            const ref = firebase.database().ref(RUTA_RTDB);
+            const p = typeof ref.update === 'function' ? ref.update(payload) : ref.set(payload);
+            const fin = () => setTimeout(() => {
+              if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+            }, 250);
+            if (p && typeof p.finally === 'function') p.finally(fin);
+            else if (p && typeof p.then === 'function') p.then(fin, fin);
+            else fin();
+          } catch (_) {
+            if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+          }
+        }
+      }
+    } finally {
+      setTimeout(() => { sincronizando = false; }, 150);
+    }
+  }
+
+  window.lptSubirSesionesNube = function () {
+    persistirLocalYNube(leerSesionesLimpias(), leerFichas()[0] || null);
+  };
+
+  function escucharCambiosRemotos() {
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') {
+      setTimeout(escucharCambiosRemotos, 800);
+      return;
+    }
+    if (window.__lptEscuchaActiva) return;
+    window.__lptEscuchaActiva = true;
+
+    try {
+      firebase.database().ref(RUTA_RTDB).on('value', (snap) => {
+        if (sincronizando) return;
+        const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+        if (!val) return;
+
+        if (Array.isArray(val.fichasBitacora)) guardarFichas(val.fichasBitacora);
+
+        let remotas = null;
+        if (Array.isArray(val.sesiones)) remotas = val.sesiones;
+        else if (val.lptSessionLecturaPersistente && Array.isArray(val.lptSessionLecturaPersistente.sesiones)) {
+          remotas = val.lptSessionLecturaPersistente.sesiones;
+        }
+        if (!remotas) return;
+
+        const limpiasRemotas = remotas.map((x, i) => normalizarSesion(x, i)).filter(Boolean);
+        const actuales = leerSesionesLimpias();
+        if (JSON.stringify(limpiasRemotas) !== JSON.stringify(actuales)) {
+          ultimoEnvio = JSON.stringify({ sesiones: limpiasRemotas, fichasBitacora: leerFichas() });
+          if (typeof bloqueandoSync !== 'undefined') bloqueandoSync = false;
+          refrescarUI(limpiasRemotas);
+        }
+      });
+    } catch (_) {
+      window.__lptEscuchaActiva = false;
+    }
+  }
+
+  function logoHTML() {
+    if (typeof getLogoHTML === 'function') {
+      try {
+        const h = getLogoHTML('w-12 h-12');
+        if (h) return h;
+      } catch (_) {}
+    }
+    if (typeof DEFAULT_LOGO_SVG !== 'undefined' && DEFAULT_LOGO_SVG) {
+      return `<div style="width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;">${DEFAULT_LOGO_SVG}</div>`;
+    }
+    return `<div style="padding:6px 10px;border-radius:8px;background:#1f4d3a;color:#fbf8f3;font-weight:700;font-size:12px;">LETRAS PARA TODOS</div>`;
+  }
+
+  function imprimirLecturaConSesiones() {
+    const fichas = leerFichas();
+    const cap = capturarFichaActual();
+    let titulo = cap?.titulo || '';
+    if (!titulo) {
+      const root = document.getElementById('view-root');
+      if (root) {
+        for (const h of root.querySelectorAll('h1, h2, h3')) {
+          if (h.closest('[id*="semillas"], [class*="semillas"]')) continue;
+          const t = (h.textContent || '').trim();
+          if (t && !/^mi bitácora$/i.test(t) && !esSemillas(t)) {
+            titulo = t;
+            break;
+          }
+        }
+      }
+    }
+    const sesiones = leerSesionesLimpias();
+    if (!titulo && sesiones.length) titulo = sesiones[0].obra || sesiones[0].titulo || 'Lectura en Mi Bitácora';
+    if (!titulo) titulo = 'Lectura en Mi Bitácora';
+
+    const tNorm = normTxt(titulo);
+    const guardada = fichas.find((f) => {
+      const fn = normTxt(f.titulo || f.obra || '');
+      return fn && (fn.includes(tNorm) || tNorm.includes(fn));
+    });
+    const campos = Object.assign({}, guardada?.campos || {}, cap?.campos || {});
+    const filas = Object.entries(campos).filter(([, v]) => String(v || '').trim() !== '');
+
+    const derivadas = sesiones.filter((s) => {
+      const ob = normTxt(s.obra || s.titulo || '');
+      if (esSemillas(ob)) return false;
+      return !tNorm || ob.includes(tNorm) || tNorm.includes(ob);
+    });
+
+    const tablaHtml = filas.length
+      ? `<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #dcd6c8;font-size:13px;"><tbody>${filas
+          .map(
+            ([k, v]) =>
+              `<tr><td style="padding:7px 10px;border-bottom:1px solid #ece5d8;font-weight:700;color:#1f4d3a;width:36%;">${escHtml(k)}</td><td style="padding:7px 10px;border-bottom:1px solid #ece5d8;white-space:pre-line;">${escHtml(v)}</td></tr>`
+          )
+          .join('')}</tbody></table>`
+      : `<p style="font-size:13px;color:#5c635e;">Ficha de la lectura seleccionada.</p>`;
+
+    const sesionesHtml = derivadas.length
+      ? derivadas
+          .map((s, idx) => {
+            const num = s.sessionNumber ?? s.numero ?? idx + 1;
+            const fecha = s.date || s.fecha || '';
+            const pers = s.characters.join(', ');
+            const citas = s.quotes.join(' / ');
+            const notas = s.notas || '';
+            return `<div style="border:1px solid #dcd6c8;border-radius:10px;padding:12px;margin-bottom:10px;background:#fffdf9;">
+              <strong>Sesión N.º ${escHtml(num)} · ${escHtml(s.obra || titulo)}</strong> <span style="font-size:12px;color:#5c635e;">${escHtml(fecha)}</span>
+              ${pers ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Personajes:</strong> ${escHtml(pers)}</div>` : ''}
+              ${citas ? `<div style="font-size:12.5px;margin-top:4px;"><strong>Citas:</strong> ${escHtml(citas)}</div>` : ''}
+              ${notas ? `<div style="font-size:12.5px;margin-top:4px;white-space:pre-line;"><strong>Notas:</strong> ${escHtml(notas)}</div>` : ''}
+            </div>`;
+          })
+          .join('')
+      : `<p style="font-size:13px;color:#5c635e;">Sin sesiones derivadas registradas para esta lectura.</p>`;
+
+    const docHtml = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>${escHtml(titulo)}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1e2420;background:#fbf8f3;max-width:860px;margin:0 auto;}
+      .hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1f4d3a;padding-bottom:12px;margin-bottom:16px;}
+      h2{font-size:14px;color:#b86b28;text-transform:uppercase;margin:18px 0 8px 0;}
+      @media print{body{background:#fff;padding:10px;}}
+    </style></head><body>
+      <div class="hdr">
+        <div style="display:flex;align-items:center;gap:12px;">${logoHTML()}<div><div style="font-weight:700;color:#1f4d3a;font-size:17px;">MI BITÁCORA — Letras Para Todos</div><div style="font-size:12px;color:#6b6257;">Leer, pensar, sentir y escribir</div></div></div>
+        <div style="font-size:12px;color:#6b6257;">${escHtml(new Date().toLocaleDateString('es-CO'))}</div>
+      </div>
+      <h1 style="margin:0 0 12px 0;color:#1f4d3a;font-size:21px;">${escHtml(titulo)}</h1>
+      <h2>Ficha de la lectura</h2>${tablaHtml}
+      <h2>Sesiones derivadas (${derivadas.length})</h2>${sesionesHtml}
+      <script>window.onload=function(){setTimeout(function(){window.print();},100);window.onafterprint=function(){window.close();};};<\/script>
+    </body></html>`;
+
+    const win = window.open('', '_blank', 'width=920,height=720');
+    if (win) {
+      win.document.open();
+      win.document.write(docHtml);
+      win.document.close();
+    } else {
+      window.print();
+    }
+  }
+
+  document.addEventListener('click', function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const t = (btn.textContent || '').trim().toLowerCase();
+
+    if (t.includes('guardar y sincronizar') || t.includes('guardar registro') || t === 'guardar') {
+      const ficha = capturarFichaActual();
+      setTimeout(() => persistirLocalYNube(leerSesionesLimpias(), ficha), 80);
+      return;
+    }
+
+    if (t.includes('imprimir sesión') || t === 'imprimir') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      imprimirLecturaConSesiones();
+      return;
+    }
+
+    if (t === 'eliminar') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      const lista = leerSesionesLimpias();
+      const card = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article, div');
+      let idx = -1;
+      if (card?.dataset?.sessionId) idx = lista.findIndex((x) => String(x.id) === String(card.dataset.sessionId));
+      if (idx < 0 && lista.length) idx = 0;
+      if (idx < 0) return;
+      const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
+      if (!confirm(`¿Eliminar "${nombre}"?`)) return;
+      lista.splice(idx, 1);
+      persistirLocalYNube(lista);
+    }
+  }, true);
+
+  escucharCambiosRemotos();
+  setTimeout(() => refrescarUI(leerSesionesLimpias()), 350);
+})();
   function escucharNube() {
     if (typeof firebase === 'undefined' || !firebase.database) {
       setTimeout(escucharNube, 1500);
