@@ -14151,8 +14151,8 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     }
   }
 
-  function updateSessionCountersUI(list) {
-    try {
+ function updateSessionCountersUI(list) {
+  try {
     const sessions = Array.isArray(list)
       ? list
       : (typeof readSessionsLocal === "function" ? readSessionsLocal() : []);
@@ -14188,7 +14188,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
         : "0 sesiones registradas";
     }
   } catch (_) {}
-  }
+}
 
   function ensureSessionModal() {
     let modal = document.getElementById("lpt-session-modal");
@@ -14771,8 +14771,18 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       container.innerHTML = `<div style="font-size:13px;color:#6b6259;">Aún no hay sesiones registradas. Crea la primera arriba.</div>`;
       return;
     }
+const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() : "")).filter(Boolean))];
+  const totalAdvance = list.reduce((acc, s) => {
+    const n = Number(s && s.progress);
+    return acc + (Number.isFinite(n) ? n : 0);
+  }, 0);
+  const summaryHtml = `
+    <div style="border:1px solid #cbbba6;background:#faf7f2;color:#231f1c;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
+      <strong>Total sesiones:</strong> ${list.length} · <strong>Avance acumulado:</strong> ${totalAdvance}${works.length ? ` · <strong>Obras:</strong> ${escapeHtml(works.join(", "))}` : ""}
+    </div>
+  `;
 
-    container.innerHTML = list
+  container.innerHTML = summaryHtml + list
       .map(
         (s) => `
         <div style="border:1px solid #dfd5c7;background:#fff;border-radius:10px;padding:12px 14px;display:grid;gap:6px;">
