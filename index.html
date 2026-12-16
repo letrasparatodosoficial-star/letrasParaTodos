@@ -13763,16 +13763,26 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     `.trim();
   }
 
+  let _lptAplicandoRemoto = false;
+  let _lptUltimoHashAplicado = '';
+
   function aplicarRemotoEnDispositivo(datos) {
+    if (_lptAplicandoRemoto) return;
+    _lptAplicandoRemoto = true;
     try {
-      const snap = (datos && datos.lptSesionLecturaPersistente) ||
+      const snap =
+        (datos && datos.lptSesionLecturaPersistente) ||
         (datos && datos.data && datos.data.lptSesionLecturaPersistente) ||
         (datos && datos.sesiones ? datos : null);
       if (!snap || typeof snap !== 'object') return;
 
+      const firma = JSON.stringify(snap);
+      if (firma === _lptUltimoHashAplicado) return;
+      _lptUltimoHashAplicado = firma;
+
       try {
-        localStorage.setItem('lpt_sync_sesiones_rtdb_v2', JSON.stringify(snap));
-        localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', JSON.stringify(snap));
+        localStorage.setItem('lpt_sync_sesiones_rtdb_v2', firma);
+        localStorage.setItem('lpt_sesiones_lectura_persistentes_v1', firma);
         window.__lptUltimoSnapshotSesiones = snap;
       } catch (_) {}
 
@@ -13780,7 +13790,9 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       if (!seccion) return;
 
       const sesionesArr = Array.isArray(snap.sesiones) ? snap.sesiones : [];
-      const htmlList = sesionesArr.map((s, i) => (s && typeof s.html === 'string' && s.html.trim()) ? s.html : construirTarjetaFallback(s, i));
+      const htmlList = sesionesArr.map((s, i) =>
+        s && typeof s.html === 'string' && s.html.trim() ? s.html : construirTarjetaFallback(s, i)
+      );
 
       if (htmlList.length > 0) {
         const actuales = seccion.querySelectorAll('[data-session-item], .lpt-session-item, .lpt-saved-session');
@@ -13806,7 +13818,12 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       if (bookLabel && typeof snap.activeBookText === 'string' && snap.activeBookText.trim()) {
         bookLabel.textContent = snap.activeBookText.trim();
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      setTimeout(() => {
+        _lptAplicandoRemoto = false;
+      }, 100);
+    }
   }
 
   ['aplicarEstadoDesdeNube', 'aplicarEstadoSesionRemoto', 'aplicarSesionLecturaDOM'].forEach((fnName) => {
@@ -13816,7 +13833,6 @@ window.sincronizarBitacoraNube = async function (payloadData) {
         const r = orig.apply(this, args);
         if (args && args[0]) {
           aplicarRemotoEnDispositivo(args[0]);
-          setTimeout(() => aplicarRemotoEnDispositivo(args[0]), 400);
         }
         return r;
       };
@@ -13824,7 +13840,6 @@ window.sincronizarBitacoraNube = async function (payloadData) {
       window[fnName] = wrapped;
     }
   });
-
   setTimeout(() => {
     try {
       const raw = localStorage.getItem('lpt_sync_sesiones_rtdb_v2') || localStorage.getItem('lpt_sesiones_lectura_persistentes_v1');
@@ -23052,20 +23067,27 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   escucharCambiosRemotos();
   setTimeout(() => refrescarUI(leerSesionesLimpias()), 350);
 })();
+ let _escuchandoNube = false;
+
   function escucharNube() {
-    if (typeof firebase === 'undefined' || !firebase.database) {
-      setTimeout(escucharNube, 1500);
+    if (_escuchandoNube) return;
+    if (typeof firebase === 'undefined' || !firebase.database || typeof RUTA_RTDB === 'undefined') {
+      setTimeout(escucharNube, 2000);
       return;
     }
 
-    const ref = firebase.database().ref(RUTA_RTDB);
-    ref.on('value', (snap) => {
-      if (bloqueandoSync) return;
-      const rem = snap.val();
-      if (!rem || !Array.isArray(rem.sesiones)) return;
+    _escuchandoNube = true;
+    try {
+      const ref = firebase.database().ref(RUTA_RTDB);
+      ref.on('value', (snap) => {
+        if (bloqueandoSync) return;
+        const rem = snap.val();
+        if (!rem || !Array.isArray(rem.sesiones)) return;
+        if (typeof obtenerColeccionSesiones !== 'function') return;
 
-      const estado = obtenerColeccionSesiones();
-      if (JSON.stringify(estado.items) !== JSON.stringify(rem.sesiones)) {
+        const estado = obtenerColeccionSesiones();
+        if (!estado || JSON.stringify(estado.items) === JSON.stringify(rem.sesiones)) return;
+
         bloqueandoSync = true;
         try {
           if (estado.envoltorio) estado.envoltorio.sesiones = rem.sesiones;
@@ -23082,52 +23104,21 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
         } finally {
           setTimeout(() => {
             bloqueandoSync = false;
-          }, 400);
+          }, 500);
         }
-      }
-    });
-  }
-
-  let _decorandoModal = false;
-  function decorarSeguro() {
-    if (_decorandoModal || bloqueandoSync) return;
-    if (typeof decorarTarjetasModal !== 'function') return;
-    _decorandoModal = true;
-    try {
-      decorarTarjetasModal();
+      });
     } catch (_) {
-    } finally {
-      setTimeout(() => {
-        _decorandoModal = false;
-      }, 150);
+      _escuchandoNube = false;
     }
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    decorarSeguro();
-    if (typeof escucharNube === 'function') {
-      try { escucharNube(); } catch (_) {}
-    }
-
-    const obs = new MutationObserver((mutations) => {
-      if (bloqueandoSync || _decorandoModal) return;
-      // Solo reaccionar si se añadió algún modal o tarjeta relevante, evitando auto-bucles
-      const hayCambioRelevante = mutations.some((m) =>
-        Array.from(m.addedNodes).some(
-          (n) => n && n.nodeType === 1 && (n.id === 'modal-root' || n.closest?.('#modal-root') || n.querySelector?.('[class*="modal"], [id*="modal"]'))
-        )
-      );
-      if (!hayCambioRelevante) return;
-
-      clearTimeout(obs._timer);
-      obs._timer = setTimeout(() => {
-        decorarSeguro();
-      }, 250);
-    });
-
-    if (document.body) {
-      obs.observe(document.body, { childList: true, subtree: true });
-    }
+    setTimeout(() => {
+      if (typeof decorarTarjetasModal === 'function') {
+        try { decorarTarjetasModal(); } catch (_) {}
+      }
+      escucharNube();
+    }, 300);
   });
 })();
 </script>
