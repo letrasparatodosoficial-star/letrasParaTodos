@@ -14152,12 +14152,42 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   }
 
   function updateSessionCountersUI(list) {
-    const count = Array.isArray(list) ? list.length : 0;
+    try {
+    const sessions = Array.isArray(list)
+      ? list
+      : (typeof readSessionsLocal === "function" ? readSessionsLocal() : []);
+    const count = sessions.length;
+
     document.querySelectorAll("button, a, span, div").forEach((el) => {
-      if (el.children.length === 0 && /Lectura por Sesión/i.test(el.textContent || "")) {
-        el.textContent = `📖 Lectura por Sesión ${count} ${count === 1 ? "sesión" : "sesiones"}`;
+      const txt = (el.textContent || "").trim();
+      if (/^📖?\s*Lectura por Sesión/i.test(txt)) {
+        if (el.children.length === 0) {
+          el.textContent = `📖 Lectura por Sesión ${count} ${count === 1 ? "sesión" : "sesiones"}`;
+        } else {
+          const badge = el.querySelector("[data-session-count], .session-count, .badge");
+          if (badge) {
+            badge.textContent = `${count} ${count === 1 ? "ses." : "ses."}`;
+          }
+        }
       }
     });
+
+    document.querySelectorAll("[data-session-count]").forEach((el) => {
+      el.textContent = String(count);
+    });
+
+    const summaryEl = document.querySelector("[data-session-summary]");
+    if (summaryEl) {
+      const works = [...new Set(sessions.map((s) => (s && s.work ? String(s.work).trim() : "")).filter(Boolean))];
+      const totalAdvance = sessions.reduce((acc, s) => {
+        const n = Number(s && s.advance);
+        return acc + (Number.isFinite(n) ? n : 0);
+      }, 0);
+      summaryEl.textContent = count > 0
+        ? `${count} ${count === 1 ? "sesión" : "sesiones"} · Avance acumulado: ${totalAdvance}${works.length ? ` · ${works.join(", ")}` : ""}`
+        : "0 sesiones registradas";
+    }
+  } catch (_) {}
   }
 
   function ensureSessionModal() {
