@@ -2163,8 +2163,8 @@ if (typeof window.sincronizarBitacoraNube === "function") {
       };
       el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center gap-2.5 transition-all duration-300 ${colors[type] || colors.info}`;
       el.innerHTML = `<i data-lucide="${type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : 'info'}" class="w-4 h-4 shrink-0 text-dorado"></i><span>${escapeHTML(message)}</span>`;
-      container.appendChild(el);
-      lucide.createIcons();
+      container.appendChild(el);      
+lucide.createIcons();
       setTimeout(() => {
         el.style.opacity = '0';
         el.style.transform = 'translateY(8px)';
@@ -16514,6 +16514,7 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   setupPositionAndInterceptors();
   setInterval(repositionFloatingButtonsClearOfUser, 1000);
 })();
+<script>
 (function () {
   const SESSIONS_KEY = "lpt_reading_sessions_v1";
 
