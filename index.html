@@ -2398,7 +2398,11 @@ function startNewReadingSession() {
         root.innerHTML = renderCoreModuleView(mod);
       }
 
-      lucide.createIcons();
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+  try {
+    window.lucide.createIcons();
+  } catch (_) {}
+}
       bindRichTextEditors();
       bindUniversalFormAutosaveListeners();
       if (mod && (mod.id === 'literario' || mod.id === 'bitacora') && (state.activeSession === 'ruleta_literaria' || state.activeSession === 'ruleta_bitacora')) {
