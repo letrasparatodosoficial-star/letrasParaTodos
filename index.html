@@ -3533,6 +3533,9 @@ function startNewReadingSession() {
         }
         await persistAllState();
         showToast('Registro movido a la Papelera.', 'info');
+        if (typeof window.lptEliminarSesionesPorObra === 'function') {
+  window.lptEliminarSesionesPorObra(rec.title || rec.titulo_entrada_lectura || '');
+}
       }
       closeModal();
       renderNavigation();
@@ -3562,6 +3565,10 @@ function startNewReadingSession() {
     }
 
     async function confirmPermanentDelete(recordId) {
+      const recDef = state.records.find(r => r.id === recordId);
+if (recDef && typeof window.lptEliminarSesionesPorObra === 'function') {
+  window.lptEliminarSesionesPorObra(recDef.title || recDef.titulo_entrada_lectura || '');
+}
       state.records = state.records.filter(r => r.id !== recordId);
       await persistAllState();
       showToast('Registro eliminado definitivamente.', 'info');
@@ -20643,7 +20650,10 @@ const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() :
         });
       }
     });
-
+const activeBook = (localStorage.getItem(ACTIVE_BOOK_KEY) || '').trim();
+    if (activeBook && activeBook.toLowerCase() !== 'sin seleccionar') {
+      found.add(activeBook);
+    }
     return Array.from(found);
   }
 
@@ -21051,20 +21061,22 @@ const totalSesiones = items.length;
     guardarLocalYSincronizar(estado);
   };
 
-  window.lptEliminarSesionLimpia = function (idSesion) {
-    const estado = leerAlmacenSesiones();
-    asegurarIds(estado.lista);
-
-    const idx = estado.lista.findIndex((item, i) => String(item?.id ?? i) === String(idSesion));
-    if (idx === -1) return;
-
-    const nombre = estado.lista[idx]?.obra || estado.lista[idx]?.titulo || `Sesión #${idx + 1}`;
-    if (!confirm(`¿Eliminar la sesión "${nombre}"?`)) return;
-
-    estado.lista.splice(idx, 1);
+  window.lptEliminarSesionesPorObra = function(tituloObra) {
+  const limpia = String(tituloObra || '').trim().toLowerCase();
+  if (!limpia || typeof leerAlmacenSesiones !== 'function' || typeof guardarLocalYSincronizar !== 'function') return;
+  const estado = leerAlmacenSesiones();
+  if (!estado || !Array.isArray(estado.lista)) return;
+  const antes = estado.lista.length;
+  estado.lista = estado.lista.filter(item => {
+    const obraItem = String((item && (item.obra || item.titulo)) || '').trim().toLowerCase();
+    return obraItem !== limpia;
+  });
+  if (estado.lista.length !== antes) {
     guardarLocalYSincronizar(estado);
-  };
-
+    if (typeof refreshDatalistAndFab === 'function') refreshDatalistAndFab();
+    if (typeof renderSessionsList === 'function') renderSessionsList();
+  }
+};
   function inyectarAccionesEnSesiones() {
     if (pausarSync) return;
     const contenedor =
