@@ -14773,9 +14773,10 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     }
 const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() : "")).filter(Boolean))];
   const totalAdvance = list.reduce((acc, s) => {
-    const n = Number(s && s.progress);
-    return acc + (Number.isFinite(n) ? n : 0);
-  }, 0);
+      const raw = (s && (s.progress ?? s.advance ?? s.pages)) ?? 0;
+      const n = Number(String(raw).replace(/[^\d.-]/g, ""));
+      return acc + (Number.isFinite(n) ? n : 0);
+    }, 0);
   const summaryHtml = `
     <div style="border:1px solid #cbbba6;background:#faf7f2;color:#231f1c;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
       <strong>Total sesiones:</strong> ${list.length} · <strong>Avance acumulado:</strong> ${totalAdvance}${works.length ? ` · <strong>Obras:</strong> ${escapeHtml(works.join(", "))}` : ""}
