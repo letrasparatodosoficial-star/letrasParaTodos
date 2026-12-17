@@ -20809,13 +20809,30 @@ const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() :
   function renderSessionsList() {
     const container = document.getElementById('lpt-ses-results');
     const items = getFilteredSessions();
+const totalSesiones = items.length;
+    const totalAvance = items.reduce((acc, s) => {
+      const raw = (s && (s.pages ?? s.progress ?? s.advance)) ?? '';
+      const match = String(raw).match(/-?\d+(?:[.,]\d+)?/);
+      const num = match ? Number(match[0].replace(',', '.')) : NaN;
+      return acc + (Number.isFinite(num) ? num : 0);
+    }, 0);
+    const obrasUnicas = [...new Set(
+      items.map(s => (s && s.obra ? String(s.obra).trim() : '')).filter(Boolean)
+    )];
 
+    const resumenHtml = `
+      <div style="border:1px solid #cbbba6;background:#faf7f2;color:#231f1c;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12px;">
+        <strong>Sesiones mostradas:</strong> ${totalSesiones} ·
+        <strong>Avance acumulado:</strong> ${totalAvance} ·
+        <strong>Obras:</strong> ${obrasUnicas.length ? escapeHtml(obrasUnicas.join(', ')) : '—'}
+      </div>
+    `;
     if (!items.length) {
       container.innerHTML = '<p style="font-size:13px;color:#6b5b52;">No hay sesiones que coincidan con el filtro.</p>';
       return;
     }
 
-    container.innerHTML = items.map(s => {
+    container.innerHTML = resumenHtml + items.map(s => {
       const stars = '★'.repeat(s.rating || 3) + '☆'.repeat(5 - (s.rating || 3));
       const vocabText = (s.vocabulary || []).map(v => `${v.term} (${v.definition})`).join('; ');
       return `
