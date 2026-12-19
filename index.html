@@ -23173,5 +23173,96 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     obs.observe(document.body, { childList: true, subtree: true });
   });
 })();
+      <script>
+(function () {
+  if (window.__lptPuenteRuletaSesion) return;
+  window.__lptPuenteRuletaSesion = true;
+
+  const CLAVE_SESIONES = 'lpt_reading_sessions_v1';
+  const CLAVE_OBRA_ACTIVA = 'lpt_ruleta_obra_activa_v1';
+
+  function leerJSON(k, fb) {
+    try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_) { return fb; }
+  }
+  function escribirJSON(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+  }
+
+  function detectarObraBitacora() {
+    const guardada = leerJSON(CLAVE_OBRA_ACTIVA, null);
+    if (guardada?.titulo) return String(guardada.titulo).trim();
+
+    // Busca el título del último documento trabajado en Inicio / Actividad Reciente
+    const candidatos = Array.from(document.querySelectorAll('h2, h3, h4, a, strong, span'))
+      .map(el => (el.textContent || '').trim())
+      .filter(t => /\(Edición\s+(Crítica|Anotada)\)/i.test(t) || /Carta al padre/i.test(t));
+
+    return candidatos[0] || '';
+  }
+
+  function empujarObraASesion() {
+    const titulo = detectarObraBitacora();
+    if (!titulo) return;
+
+    const input = document.getElementById('lpt-ses-book');
+    const chk = document.getElementById('lpt-ses-associate-book');
+    if (chk && !chk.checked) chk.checked = true;
+
+    if (input) {
+      input.value = titulo;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    const dl = document.getElementById('lpt-ses-book-datalist');
+    if (dl && !Array.from(dl.options).some(o => o.value === titulo)) {
+      const opt = document.createElement('option');
+      opt.value = titulo;
+      dl.appendChild(opt);
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, a');
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+
+    if (/nueva sesión de lectura|sincronizar con obra activa|lectura por sesión/i.test(txt)) {
+      setTimeout(empujarObraASesion, 120);
+    }
+
+    if (/^guardar sesión$/i.test(txt)) {
+      const obra = (document.getElementById('lpt-ses-book')?.value || detectarObraBitacora() || '').trim();
+      const numero = document.getElementById('lpt-ses-number')?.value || '';
+      const fecha = document.getElementById('lpt-ses-date')?.value || '';
+      const avance = document.getElementById('lpt-ses-pages')?.value || '';
+      const rating = document.getElementById('lpt-ses-rating')?.value || '3';
+
+      if (!obra) return;
+
+      const actual = leerJSON(CLAVE_SESIONES, []);
+      const lista = Array.isArray(actual) ? actual : [];
+      const sesion = {
+        id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        obra,
+        numero,
+        fecha,
+        avance,
+        rating,
+        updatedAt: new Date().toISOString()
+      };
+
+      const siguiente = [sesion, ...lista];
+      escribirJSON(CLAVE_SESIONES, siguiente);
+
+      if (typeof window.lptGuardarSesionSync === 'function') {
+        try { window.lptGuardarSesionSync(sesion); } catch (_) {}
+      }
+    }
+  }, true);
+
+  setTimeout(empujarObraASesion, 500);
+})();
+</script>
 </body>
 </html>
