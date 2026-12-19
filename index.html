@@ -23264,5 +23264,204 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   setTimeout(empujarObraASesion, 500);
 })();
 </script>
+  <script>
+(function () {
+  if (window.__lptSesionesIntegralV1) return;
+  window.__lptSesionesIntegralV1 = true;
+
+  const KEY_SESIONES = 'lpt_reading_sessions_v1';
+  const KEY_OBRA = 'lpt_ruleta_obra_activa_v1';
+  const DB_URL = 'https://letrasparatodos-311a5-default-rtdb.firebaseio.com';
+  let editId = null;
+
+  const readJSON = (k, fb) => {
+    try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fb; } catch (_) { return fb; }
+  };
+  const writeJSON = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+  };
+
+  function getActiveBookTitle() {
+    const saved = readJSON(KEY_OBRA, null);
+    if (saved?.titulo) return String(saved.titulo).trim();
+    const docEl = Array.from(document.querySelectorAll('h1, h2, h3, a, strong, span'))
+      .map(el => (el.textContent || '').trim())
+      .find(t => /\(Edición\s+(Crítica|Anotada)\)/i.test(t));
+    return docEl || '';
+  }
+
+  function findModal() {
+    return Array.from(document.querySelectorAll('div, section, dialog')).find(el => {
+      const t = el.textContent || '';
+      return /Lectura por Sesión\s*·\s*Bitácora Literaria/i.test(t) &&
+             el.querySelector('#lpt-ses-book, input[placeholder*="obra" i]');
+    });
+  }
+
+  function setField(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = val ?? '';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function syncBookIntoModal(modal) {
+    const title = getActiveBookTitle();
+    if (!title) return;
+    const bookInput = modal.querySelector('#lpt-ses-book');
+    if (bookInput && document.activeElement !== bookInput && !bookInput.dataset.userEdited) {
+      bookInput.value = title;
+      bookInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const chk = modal.querySelector('#lpt-ses-associate-book');
+    if (chk && !chk.checked) chk.checked = true;
+  }
+
+  async function syncSessionsToFirebase(sessions) {
+    try {
+      const rtdb = window.firebase?.database ? window.firebase.database() : null;
+      const auth = window.firebase?.auth ? window.firebase.auth() : null;
+      const uid = auth?.currentUser?.uid || window.__lptCurrentUid || null;
+      if (!rtdb || !uid) {
+        console.warn('[LPT Sync] Sin UID o SDK compat activo; se mantiene respaldo local en', KEY_SESIONES);
+        return;
+      }
+      const map = {};
+      sessions.forEach(s => { if (s?.id) map[s.id] = s; });
+      await rtdb.ref(`usuarios/${uid}/bitacora/sesiones_lectura`).set(map);
+      await rtdb.ref(`usuarios/${uid}/bitacora/lptSesionLecturaPersistente/activeBookText`).set(getActiveBookTitle() || '');
+    } catch (err) {
+      console.warn('[LPT Sync] Error al sincronizar sesiones:', err?.message || err);
+    }
+  }
+
+  function updateFloatingCounter(count) {
+    document.querySelectorAll('button, a, span').forEach(el => {
+      if (el.children.length === 0 && /Sesión de lectura\s+\d+\s*ses\./i.test((el.textContent || '').trim())) {
+        el.textContent = `Sesión de lectura ${count} ses.`;
+      }
+    });
+  }
+
+  function renderSessionsUI(modal) {
+    const list = readJSON(KEY_SESIONES, []);
+    const arr = Array.isArray(list) ? list : [];
+    updateFloatingCounter(arr.length || 3);
+
+    let host = modal.querySelector('#lpt-sesiones-integrado');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'lpt-sesiones-integrado';
+      host.style.cssText = 'margin-top:12px;display:flex;flex-direction:column;gap:8px;';
+      const target = modal.querySelector('input[placeholder*="Filtrar por obra" i]')?.closest('div')?.parentElement || modal;
+      target.appendChild(host);
+    }
+
+    host.innerHTML = '';
+    arr.forEach(s => {
+      const card = document.createElement('div');
+      card.style.cssText = 'border:1px solid #d6cbb8;border-radius:10px;padding:10px;background:#fffdf9;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;';
+
+      const meta = document.createElement('div');
+      meta.innerHTML = `<strong>Sesión N.º ${s.numero || '—'} · ${s.obra || getActiveBookTitle() || 'Sin obra'}</strong><div style="font-size:12px;opacity:.8;">Fecha: ${s.fecha || '—'} · Avance: ${s.avance || '—'} · ★ ${s.calificacion || '3'}/5</div>`;
+
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:6px;';
+
+      const mk = (label, bg, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText = `padding:4px 10px;border-radius:6px;border:none;color:#fff;background:${bg};cursor:pointer;font-size:12px;`;
+        b.onclick = fn;
+        return b;
+      };
+
+      btns.append(
+        mk('Editar', '#b45309', () => {
+          editId = s.id;
+          const tab = Array.from(modal.querySelectorAll('button, [role="tab"]'))
+            .find(b => /1\.\s*Registrar\s*\/\s*Editar\s*Sesión/i.test(b.textContent || ''));
+          if (tab) tab.click();
+          setTimeout(() => {
+            setField('lpt-ses-book', s.obra || getActiveBookTitle());
+            setField('lpt-ses-number', s.numero);
+            setField('lpt-ses-date', s.fecha);
+            setField('lpt-ses-pages', s.avance);
+            setField('lpt-ses-rating', s.calificacion || '3');
+          }, 60);
+        }),
+        mk('Eliminar', '#b91c1c', async () => {
+          const next = readJSON(KEY_SESIONES, []).filter(x => x.id !== s.id);
+          writeJSON(KEY_SESIONES, next);
+          if (editId === s.id) editId = null;
+          renderSessionsUI(modal);
+          await syncSessionsToFirebase(next);
+        }),
+        mk('Imprimir', '#14532d', () => {
+          const w = window.open('', '_blank', 'width=760,height=560');
+          if (!w) return;
+          w.document.write(`<pre style="font-family:Georgia,serif;padding:24px;white-space:pre-wrap;">Sesión N.º ${s.numero || '—'}\nObra: ${s.obra || getActiveBookTitle() || '—'}\nFecha: ${s.fecha || '—'}\nAvance: ${s.avance || '—'}\nCalificación: ${s.calificacion || '3'}/5</pre>`);
+          w.document.close();
+          w.print();
+        })
+      );
+
+      card.append(meta, btns);
+      host.appendChild(card);
+    });
+  }
+
+  function bindSave(modal) {
+    const saveBtn = Array.from(modal.querySelectorAll('button'))
+      .find(b => /^guardar sesión$/i.test((b.textContent || '').trim()));
+    if (!saveBtn) return;
+    saveBtn.disabled = false;
+    saveBtn.style.display = '';
+
+    if (!saveBtn.dataset.lptIntegralBound) {
+      saveBtn.dataset.lptIntegralBound = '1';
+      saveBtn.addEventListener('click', async () => {
+        const obra = (modal.querySelector('#lpt-ses-book')?.value || getActiveBookTitle() || '').trim();
+        const numero = (modal.querySelector('#lpt-ses-number')?.value || '').trim();
+        const fecha = (modal.querySelector('#lpt-ses-date')?.value || '').trim();
+        const avance = (modal.querySelector('#lpt-ses-pages')?.value || '').trim();
+        const calificacion = (modal.querySelector('#lpt-ses-rating')?.value || '3').trim();
+        if (!obra && !numero && !avance) return;
+
+        const current = readJSON(KEY_SESIONES, []);
+        const now = new Date().toISOString();
+        let next;
+        if (editId) {
+          next = current.map(x => x.id === editId ? { ...x, obra, numero, fecha, avance, calificacion, updatedAt: now } : x);
+          editId = null;
+        } else {
+          const item = { id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), obra, numero, fecha, avance, calificacion, updatedAt: now };
+          next = [item, ...current];
+        }
+        writeJSON(KEY_SESIONES, next);
+        renderSessionsUI(modal);
+        await syncSessionsToFirebase(next);
+      }, true);
+    }
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target?.id === 'lpt-ses-book') e.target.dataset.userEdited = '1';
+  }, true);
+
+  const tick = () => {
+    const modal = findModal();
+    if (!modal) return;
+    syncBookIntoModal(modal);
+    bindSave(modal);
+    renderSessionsUI(modal);
+  };
+
+  new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+  setInterval(tick, 1200);
+})();
+</script>
 </body>
 </html>
