@@ -23174,5 +23174,215 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   });
 })();
 </script>
+  <script type="module">
+(function () {
+  const CLAVE_SESIONES = 'lpt_reading_sessions_v1';
+  const CLAVE_RULETA = 'lpt_ruleta_obra_activa_v1';
+  const DB_URL = 'https://letrasparatodos-311a5-default-rtdb.firebaseio.com';
+
+  function leerJSON(clave, fallback) {
+    try {
+      const raw = localStorage.getItem(clave);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function escribirJSON(clave, valor) {
+    try {
+      localStorage.setItem(clave, JSON.stringify(valor));
+    } catch (_) {}
+  }
+
+  function normalizarLista(data) {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object') {
+      if (Array.isArray(data.items)) return data.items;
+      if (Array.isArray(data.sessions)) return data.sessions;
+      return Object.entries(data).map(([id, val]) => ({ id, ...(val || {}) }));
+    }
+    return [];
+  }
+
+  function fusionarListas(localArr, remotaArr) {
+    const mapa = new Map();
+    for (const item of [...normalizarLista(remotaArr), ...normalizarLista(localArr)]) {
+      if (!item || !item.id) continue;
+      const prev = mapa.get(item.id);
+      const tNuevo = Date.parse(item.updatedAt || item.fecha || 0) || 0;
+      const tPrev = prev ? (Date.parse(prev.updatedAt || prev.fecha || 0) || 0) : -1;
+      if (!prev || tNuevo >= tPrev) mapa.set(item.id, item);
+    }
+    return Array.from(mapa.values()).filter(s => !s.deleted && !s.deletedAt);
+  }
+
+  function refrescarUI(lista) {
+    const total = lista.length;
+    document.querySelectorAll('button, a, span').forEach(el => {
+      if (el.children.length !== 0) return;
+      const txt = (el.textContent || '').trim();
+      if (/^Sesión de lectura\b/i.test(txt) || /\d+\s*ses\./i.test(txt)) {
+        el.textContent = `Sesión de lectura ${total} ses.`;
+      }
+    });
+    if (typeof window.renderSessionsList === 'function') {
+      try { window.renderSessionsList(); } catch (_) {}
+    }
+  }
+
+  let sdkListo = null;
+  async function obtenerSDK() {
+    if (sdkListo) return sdkListo;
+    sdkListo = (async () => {
+      const [{ getApps, initializeApp }, authMod, dbMod] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+        import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js')
+      ]);
+      const app = getApps().find(a => a.options?.projectId === 'letrasparatodos-311a5')
+        || getApps()[0]
+        || initializeApp({
+             apiKey: 'AIzaSyDdGtNjYZPs0TewaxD4JCS6aM1PmW8nE94',
+             authDomain: 'letrasparatodos-311a5.firebaseapp.com',
+             databaseURL: DB_URL,
+             projectId: 'letrasparatodos-311a5',
+             storageBucket: 'letrasparatodos-311a5.firebasestorage.app',
+             messagingSenderId: '195092917085',
+             appId: '1:195092917085:web:d6637e7f658f6a29d616b4',
+             measurementId: 'G-Y386R3WXZJ'
+           });
+      const auth = authMod.getAuth(app);
+      const db = dbMod.getDatabase(app, DB_URL);
+      return { auth, db, ...authMod, ...dbMod };
+    })();
+    return sdkListo;
+  }
+
+  async function esperarUid() {
+    const { auth, onAuthStateChanged } = await obtenerSDK();
+    if (auth.currentUser?.uid) return auth.currentUser.uid;
+    return new Promise((resolve) => {
+      const unsub = onAuthStateChanged(auth, (user) => {
+        unsub();
+        resolve(user?.uid || null);
+      });
+      setTimeout(() => { try { unsub(); } catch (_) {} resolve(auth.currentUser?.uid || null); }, 3500);
+    });
+  }
+
+  async function publicarEspejoBitacora(uid, lista, ruleta) {
+    if (!uid) return;
+    const { db, ref, update } = await obtenerSDK();
+    const ahora = Date.now();
+    const ruta = `usuarios/${uid}/bitacora/lptSesionLecturaPersistente`;
+    const payload = {
+      sessions: lista,
+      ruletaObraActiva: ruleta || null,
+      updatedAt: ahora,
+      patchedAt: ahora
+    };
+    await update(ref(db, `usuarios/${uid}/bitacora`), {
+      lptSesionLecturaPersistente: payload,
+      patchedAt: ahora
+    });
+    await update(ref(db, ruta), payload);
+  }
+
+  window.lptSetObraRuleta = async function (obra) {
+    const payload = typeof obra === 'string' ? { titulo: obra } : (obra || {});
+    const registro = { ...payload, updatedAt: new Date().toISOString() };
+    escribirJSON(CLAVE_RULETA, registro);
+
+    const inputObra = document.querySelector('#lpt-session-obra, input[name*="obra" i], input[placeholder*="obra" i]');
+    if (inputObra && payload.titulo) {
+      inputObra.value = payload.titulo;
+      inputObra.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    const uid = await esperarUid();
+    if (!uid) return;
+    const { db, ref, set } = await obtenerSDK();
+    try {
+      await set(ref(db, `usuarios/${uid}/ruleta_obra_activa`), registro);
+      await publicarEspejoBitacora(uid, normalizarLista(leerJSON(CLAVE_SESIONES, [])), registro);
+    } catch (_) {}
+  };
+
+  window.lptGuardarSesionSync = async function (sesion) {
+    const ruleta = leerJSON(CLAVE_RULETA, null);
+    const ahoraIso = new Date().toISOString();
+    const registro = {
+      id: sesion.id || ('ses_' + Date.now()),
+      obra: sesion.obra || sesion.titulo || ruleta?.titulo || '',
+      autor: sesion.autor || ruleta?.autor || '',
+      deleted: false,
+      deletedAt: null,
+      updatedAt: ahoraIso,
+      ...sesion
+    };
+
+    const actual = normalizarLista(leerJSON(CLAVE_SESIONES, []));
+    const lista = fusionarListas(actual, [registro]);
+    escribirJSON(CLAVE_SESIONES, lista);
+    refrescarUI(lista);
+
+    const uid = await esperarUid();
+    if (uid) {
+      const { db, ref, update } = await obtenerSDK();
+      await update(ref(db, `usuarios/${uid}/sesiones_lectura/${registro.id}`), registro);
+      await publicarEspejoBitacora(uid, lista, ruleta);
+    }
+    if (typeof window.persistAllState === 'function') {
+      try { await window.persistAllState(); } catch (_) {}
+    }
+    return registro;
+  };
+
+  window.lptEliminarSesionSync = async function (id) {
+    if (!id) return;
+    const ahoraIso = new Date().toISOString();
+    const actual = normalizarLista(leerJSON(CLAVE_SESIONES, []));
+    const visibles = actual
+      .map(s => (s.id === id ? { ...s, deleted: true, deletedAt: ahoraIso, updatedAt: ahoraIso } : s))
+      .filter(s => !s.deleted);
+
+    escribirJSON(CLAVE_SESIONES, visibles);
+    refrescarUI(visibles);
+
+    const uid = await esperarUid();
+    if (uid) {
+      const { db, ref, remove } = await obtenerSDK();
+      await remove(ref(db, `usuarios/${uid}/sesiones_lectura/${id}`));
+      await publicarEspejoBitacora(uid, visibles, leerJSON(CLAVE_RULETA, null));
+    }
+  };
+
+  async function iniciarEscucha() {
+    const uid = await esperarUid();
+    if (!uid) return;
+    const { db, ref, onValue } = await obtenerSDK();
+    const rutaSes = ref(db, `usuarios/${uid}/sesiones_lectura`);
+    onValue(rutaSes, (snap) => {
+      const remotas = normalizarLista(snap.val());
+      const local = normalizarLista(leerJSON(CLAVE_SESIONES, []));
+      const lista = fusionarListas(local, remotas);
+      escribirJSON(CLAVE_SESIONES, lista);
+      refrescarUI(lista);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const ruleta = leerJSON(CLAVE_RULETA, null);
+    if (ruleta?.titulo) window.lptSetObraRuleta(ruleta);
+    refrescarUI(normalizarLista(leerJSON(CLAVE_SESIONES, [])));
+    iniciarEscucha();
+  });
+
+  window.addEventListener('lpt:obra-seleccionada', (e) => {
+    if (e?.detail) window.lptSetObraRuleta(e.detail);
+  });
+})();
+</script>
 </body>
 </html>
