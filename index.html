@@ -23102,60 +23102,70 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   });
 })();
 </script>
-  <script>
-(function () {
-  if (window.__lptPuenteObraSesionesV4) return;
-  window.__lptPuenteObraSesionesV4 = true;
+ <script id="lpt-puente-sesion-activa-v2">
+(() => {
+  "use strict";
 
-  const BRIDGE_KEY = "lpt_bridge_obra_activa_v1";
-  const SESSIONS_KEY = "lpt_reading_sessions_v1";
-  let activeUid = "";
-  let rtdbRef = null;
+  const BRIDGE_KEY = "lpt_obra_activa_puente_v1";
+  const SESION_KEY = "lpt_sesion_activa_v1";
   let lastBridgeSig = "";
-  let syncing = false;
+  let firebaseRef = null;
+  let ignorarEco = false;
 
-  function norm(s) {
-    return String(s || "")
-      .toLowerCase()
+  const norm = (s) =>
+    String(s || "")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
+      .trim()
+      .toLowerCase();
+
+  function obtenerEstadoGlobal() {
+    return (
+      window.__lptState ||
+      window.state ||
+      window.appState ||
+      null
+    );
   }
 
   function leerObraDesdeDomYEstado() {
-    const st = window.state;
+    const st = obtenerEstadoGlobal();
     let rec = null;
+
     if (st && Array.isArray(st.records)) {
       const id = st.editingRecordId || st.readingRecordId || st.activeRecordId;
       rec =
-        (id && st.records.find(r => r && !r.deletedAt && String(r.id) === String(id))) ||
-        st.records.find(r => r && !r.deletedAt && (r.title || r.titulo_entrada_lectura)) ||
+        (id && st.records.find((r) => r && !r.deletedAt && String(r.id) === String(id))) ||
+        st.records.find((r) => r && !r.deletedAt && (r.title || r.titulo_entrada_lectura)) ||
         null;
     }
 
     const inputs = Array.from(document.querySelectorAll("input, textarea"));
-    const fichaTitulo = inputs.find(el => {
+    const fichaTitulo = inputs.find((el) => {
       const ctx = norm(
         ((el.labels && el.labels[0] && el.labels[0].textContent) || "") +
-        " " + (el.placeholder || "") +
-        " " + (el.getAttribute("aria-label") || "")
+          " " +
+          (el.placeholder || "") +
+          " " +
+          (el.getAttribute("aria-label") || "")
       );
       return ctx.includes("titulo completo de la obra");
     });
 
-    const fichaAutor = inputs.find(el => {
+    const fichaAutor = inputs.find((el) => {
       const ctx = norm(
         ((el.labels && el.labels[0] && el.labels[0].textContent) || "") +
-        " " + (el.placeholder || "") +
-        " " + (el.getAttribute("aria-label") || "")
+          " " +
+          (el.placeholder || "") +
+          " " +
+          (el.getAttribute("aria-label") || "")
       );
       return ctx.includes("autor(a)") || ctx === "autor";
     });
 
     const obraSelText = Array.from(document.querySelectorAll("p, div, span, strong"))
-      .map(n => (n.textContent || "").trim())
-      .find(t => /^Obra seleccionada:\s*/i.test(t));
+      .map((n) => (n.textContent || "").trim())
+      .find((t) => /^Obra seleccionada:\s*/i.test(t));
 
     const titulo =
       (fichaTitulo && (fichaTitulo.value || "").trim()) ||
@@ -23178,19 +23188,49 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     };
   }
 
+  function guardarSesionesLocal(data) {
+    try {
+      localStorage.setItem(SESION_KEY, JSON.stringify(data));
+      if (data && data.titulo) {
+        localStorage.setItem(BRIDGE_KEY, JSON.stringify(data));
+      }
+    } catch (_) {}
+  }
+
+  function obtenerFirebaseRef(user) {
+    if (!user || !user.uid) return null;
+    try {
+      if (window.firebase && typeof firebase.database === "function") {
+        return firebase.database().ref(`users/${user.uid}/sesionActiva`);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function sincronizarFirebase(obra) {
+    if (!obra || ignorarEco || !firebaseRef) return;
+    try {
+      firebaseRef.set({
+        recordId: obra.recordId || "",
+        titulo: obra.titulo || "",
+        autor: obra.autor || "",
+        updatedAt: obra.updatedAt || new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+
   function publicarPuenteObra(forceEmit) {
     const obra = leerObraDesdeDomYEstado();
     if (!obra) return null;
+
     const sig = `${obra.recordId}|${norm(obra.titulo)}|${norm(obra.autor)}`;
     if (!forceEmit && sig === lastBridgeSig) return obra;
     lastBridgeSig = sig;
 
-    try {
-      localStorage.setItem(BRIDGE_KEY, JSON.stringify(obra));
-    } catch (_) {}
-
+    guardarSesionesLocal(obra);
     window.__lptObraActivaPuente = obra;
     window.dispatchEvent(new CustomEvent("lpt:obra-cambiada", { detail: obra }));
+    sincronizarFirebase(obra);
     return obra;
   }
 
@@ -23205,202 +23245,296 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }
 
-  function leerSesionesLocal() {
+  function enlazarAuthFirebase() {
     try {
-      const raw = localStorage.getItem(SESSIONS_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch (_) {
-      return [];
-    }
-  }
+      if (!(window.firebase && typeof firebase.auth === "function")) return;
+      firebase.auth().onAuthStateChanged((user) => {
+        if (firebaseRef) {
+          try { firebaseRef.off(); } catch (_) {}
+          firebaseRef = null;
+        }
+        if (!user) return;
 
-  function guardarSesionesLocal(arr) {
-    try {
-      localStorage.setItem(SESSIONS_KEY, JSON.stringify(arr));
+        firebaseRef = obtenerFirebaseRef(user);
+        if (!firebaseRef) return;
+
+        firebaseRef.on("value", (snap) => {
+          const remota = snap.val();
+          if (!remota || !remota.titulo) return;
+
+          const sigRemota = `${remota.recordId || ""}|${norm(remota.titulo)}|${norm(remota.autor || "")}`;
+          if (sigRemota === lastBridgeSig) return;
+
+          ignorarEco = true;
+          lastBridgeSig = sigRemota;
+          guardarSesionesLocal(remota);
+          window.__lptObraActivaPuente = remota;
+          window.dispatchEvent(new CustomEvent("lpt:obra-cambiada", { detail: remota }));
+          setTimeout(() => { ignorarEco = false; }, 150);
+        });
+
+        publicarPuenteObra(true);
+      });
     } catch (_) {}
   }
 
-  function claveSesion(s) {
-    return String(
-      s.id ||
-      s.sessionId ||
-      [
-        norm(s.obraCanon || s.obra || s.work || ""),
-        String(s.numero || s.sessionNumber || "").trim(),
-        String(s.fecha || s.date || "").trim()
-      ].join("|")
+  // Exponer funciones globales de forma no destructiva
+  window.publicarPuenteObra = publicarPuenteObra;
+  window.obtenerPuenteObra = obtenerPuenteObra;
+  window.sincronizarFirebase = sincronizarFirebase;
+  window.guardarSesionesLocal = guardarSesionesLocal;
+
+  // Escuchar cambios de usuario en el DOM
+  document.addEventListener("input", () => publicarPuenteObra(false), true);
+  document.addEventListener("change", () => publicarPuenteObra(false), true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      enlazarAuthFirebase();
+      publicarPuenteObra(false);
+    });
+  } else {
+    enlazarAuthFirebase();
+    publicarPuenteObra(false);
+  }
+})();
+</script>
+  <script id="lpt-puente-sesion-activa-rtdb">
+(() => {
+  "use strict";
+
+  const BRIDGE_KEY = "lpt_obra_activa_puente_v1";
+  const SESION_KEY = "lpt_sesion_activa_v1";
+  let lastBridgeSig = "";
+  let rtdbRef = null;
+  let activeUid = null;
+  let ignorarEco = false;
+  let authBound = false;
+
+  const norm = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
+  function obtenerEstadoGlobal() {
+    return window.__lptState || window.state || window.appState || null;
+  }
+
+  function leerObraDesdeDomYEstado() {
+    const st = obtenerEstadoGlobal();
+    let rec = null;
+
+    if (st && Array.isArray(st.records)) {
+      const id = st.editingRecordId || st.readingRecordId || st.activeRecordId;
+      rec =
+        (id && st.records.find((r) => r && !r.deletedAt && String(r.id) === String(id))) ||
+        st.records.find((r) => r && !r.deletedAt && (r.title || r.titulo_entrada_lectura)) ||
+        null;
+    }
+
+    const inputs = Array.from(document.querySelectorAll("input, textarea"));
+    const fichaTitulo = inputs.find((el) => {
+      const ctx = norm(
+        ((el.labels && el.labels[0] && el.labels[0].textContent) || "") +
+          " " +
+          (el.placeholder || "") +
+          " " +
+          (el.getAttribute("aria-label") || "")
+      );
+      return ctx.includes("titulo completo de la obra");
+    });
+
+    const fichaAutor = inputs.find((el) => {
+      const ctx = norm(
+        ((el.labels && el.labels[0] && el.labels[0].textContent) || "") +
+          " " +
+          (el.placeholder || "") +
+          " " +
+          (el.getAttribute("aria-label") || "")
+      );
+      return ctx.includes("autor(a)") || ctx === "autor";
+    });
+
+    const obraSelText = Array.from(document.querySelectorAll("p, div, span, strong"))
+      .map((n) => (n.textContent || "").trim())
+      .find((t) => /^Obra seleccionada:\s*/i.test(t));
+
+    const titulo =
+      (fichaTitulo && (fichaTitulo.value || "").trim()) ||
+      (rec && String(rec.title || rec.titulo_entrada_lectura || "").trim()) ||
+      (obraSelText ? obraSelText.replace(/^Obra seleccionada:\s*/i, "").trim() : "");
+
+    const autor =
+      (fichaAutor && (fichaAutor.value || "").trim()) ||
+      (rec && String(rec.autor || rec.author || "").trim()) ||
+      "";
+
+    const id = rec && rec.id ? String(rec.id) : "";
+    if (!titulo) return null;
+
+    return {
+      recordId: id,
+      titulo,
+      autor,
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function guardarSesionesLocal(data) {
+    try {
+      localStorage.setItem(SESION_KEY, JSON.stringify(data));
+      if (data && data.titulo) {
+        localStorage.setItem(BRIDGE_KEY, JSON.stringify(data));
+      }
+    } catch (_) {}
+  }
+
+  function resolverDbCompat() {
+    if (window.firebase && typeof window.firebase.database === "function") {
+      try {
+        return window.firebase.database();
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function resolverUidCompat() {
+    try {
+      if (window.firebase && typeof window.firebase.auth === "function") {
+        const u = window.firebase.auth().currentUser;
+        if (u && u.uid) return u.uid;
+      }
+    } catch (_) {}
+    return (
+      window.__lptUserId ||
+      (window.__lptState && window.__lptState.user && window.__lptState.user.uid) ||
+      null
     );
   }
 
-  function fusionarSesiones(localArr, remoteArr) {
-    const map = new Map();
-    const put = (item) => {
-      if (!item || typeof item !== "object") return;
-      const k = claveSesion(item);
-      const prev = map.get(k);
-      const tNew = Date.parse(item.updatedAt || item.fecha || "") || 0;
-      const tOld = prev ? (Date.parse(prev.updatedAt || prev.fecha || "") || 0) : -1;
-      if (!prev || tNew >= tOld) {
-        map.set(k, Object.assign({}, prev, item, { id: item.id || k }));
-      }
-    };
-    (Array.isArray(remoteArr) ? remoteArr : []).forEach(put);
-    (Array.isArray(localArr) ? localArr : []).forEach(put);
-    return Array.from(map.values());
+  function suscribirRtdb(uid) {
+    const db = resolverDbCompat();
+    if (!db || !uid) return;
+
+    if (rtdbRef && activeUid === uid) return;
+    if (rtdbRef) {
+      try { rtdbRef.off(); } catch (_) {}
+      rtdbRef = null;
+    }
+
+    activeUid = uid;
+    rtdbRef = db.ref(`users/${uid}/sesionActiva`);
+
+    rtdbRef.on("value", (snap) => {
+      const remota = snap.val();
+      if (!remota || !remota.titulo) return;
+
+      const sigRemota = `${remota.recordId || ""}|${norm(remota.titulo)}|${norm(remota.autor || "")}`;
+      if (sigRemota === lastBridgeSig) return;
+
+      ignorarEco = true;
+      lastBridgeSig = sigRemota;
+      guardarSesionesLocal(remota);
+      window.__lptObraActivaPuente = remota;
+      window.dispatchEvent(new CustomEvent("lpt:obra-cambiada", { detail: remota }));
+      setTimeout(() => { ignorarEco = false; }, 200);
+    });
   }
 
-  function getDb() {
+  function sincronizarFirebase(obra) {
+    if (!obra || ignorarEco) return;
+    const uid = resolverUidCompat();
+    if (!uid) return;
+
+    suscribirRtdb(uid);
+    if (!rtdbRef) return;
+
     try {
-      return window.firebase && typeof window.firebase.database === "function"
-        ? window.firebase.database()
-        : null;
+      rtdbRef.set({
+        recordId: obra.recordId || "",
+        titulo: obra.titulo || "",
+        autor: obra.autor || "",
+        updatedAt: obra.updatedAt || new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+
+  function publicarPuenteObra(forceEmit) {
+    const obra = leerObraDesdeDomYEstado();
+    if (!obra) return null;
+
+    const sig = `${obra.recordId}|${norm(obra.titulo)}|${norm(obra.autor)}`;
+    if (!forceEmit && sig === lastBridgeSig) {
+      sincronizarFirebase(obra);
+      return obra;
+    }
+    lastBridgeSig = sig;
+
+    guardarSesionesLocal(obra);
+    window.__lptObraActivaPuente = obra;
+    window.dispatchEvent(new CustomEvent("lpt:obra-cambiada", { detail: obra }));
+    sincronizarFirebase(obra);
+    return obra;
+  }
+
+  function obtenerPuenteObra() {
+    const live = publicarPuenteObra(false);
+    if (live) return live;
+    try {
+      const raw = localStorage.getItem(BRIDGE_KEY);
+      return raw ? JSON.parse(raw) : null;
     } catch (_) {
       return null;
     }
   }
 
-  function sincronizarFirebase(listaLocal) {
-    const db = getDb();
-    if (!db || !activeUid || syncing) return;
-    syncing = true;
-    const ref = db.ref(`usuarios/${activeUid}/bitacora/readingSessions`);
-    ref.once("value")
-      .then((snap) => {
-        const val = snap.val();
-        const remote = Array.isArray(val)
-          ? val
-          : (val && typeof val === "object" ? Object.values(val) : []);
-        const merged = fusionarSesiones(listaLocal || leerSesionesLocal(), remote);
-        guardarSesionesLocal(merged);
-        return ref.set(merged);
-      })
-      .catch(() => {})
-      .finally(() => {
-        syncing = false;
-      });
-  }
-
   function enlazarAuthFirebase() {
-    try {
-      if (!window.firebase || typeof window.firebase.auth !== "function") return;
+    const db = resolverDbCompat();
+    if (!window.firebase || typeof window.firebase.auth !== "function" || !db) return false;
+
+    if (!authBound) {
+      authBound = true;
       window.firebase.auth().onAuthStateChanged((user) => {
-        activeUid = user && user.uid ? user.uid : "";
         if (rtdbRef) {
           try { rtdbRef.off(); } catch (_) {}
           rtdbRef = null;
+          activeUid = null;
         }
-        if (!activeUid) return;
-        const db = getDb();
-        if (!db) return;
-
-        rtdbRef = db.ref(`usuarios/${activeUid}/bitacora/readingSessions`);
-        rtdbRef.on("value", (snap) => {
-          const val = snap.val();
-          const remote = Array.isArray(val)
-            ? val
-            : (val && typeof val === "object" ? Object.values(val) : []);
-          if (!remote.length) return;
-          const merged = fusionarSesiones(leerSesionesLocal(), remote);
-          guardarSesionesLocal(merged);
-        });
-
-        sincronizarFirebase(leerSesionesLocal());
+        if (!user || !user.uid) return;
+        suscribirRtdb(user.uid);
+        publicarPuenteObra(true);
       });
-    } catch (_) {}
-  }
-
-  function encontrarModalSesion() {
-    const heading = Array.from(document.querySelectorAll("h1, h2, h3, div"))
-      .find(el => /Lectura por Sesi[oó]n\s*·\s*Bit[aá]cora Literaria/i.test((el.textContent || "").trim()));
-    if (!heading) return null;
-    return heading.closest("[role='dialog'], .modal, section") || heading.parentElement.parentElement || null;
-  }
-
-  function volcarObraAlModal(force) {
-    const obra = obtenerPuenteObra();
-    const modal = encontrarModalSesion();
-    if (!obra || !obra.titulo || !modal) return;
-
-    const input =
-      modal.querySelector("#lpt-ses-book, [data-session-book]") ||
-      Array.from(modal.querySelectorAll("input[type='text'], input:not([type])")).find(inp => {
-        const ctx = norm(
-          (inp.placeholder || "") +
-          " " + (inp.getAttribute("aria-label") || "") +
-          " " + ((inp.parentElement && inp.parentElement.textContent) || "")
-        );
-        return ctx.includes("obra") || ctx.includes("bitacora");
-      });
-
-    if (input) {
-      const actual = (input.value || "").trim();
-      const mismaFamilia = actual && (norm(obra.titulo).includes(norm(actual)) || norm(actual).includes(norm(obra.titulo)));
-      if (force || !actual || mismaFamilia) {
-        input.value = obra.titulo;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
     }
 
-    const chk = modal.querySelector("#lpt-ses-associate-book, input[type='checkbox']");
-    if (chk && !chk.checked) {
-      chk.checked = true;
-      chk.dispatchEvent(new Event("change", { bubbles: true }));
+    const uidActual = resolverUidCompat();
+    if (uidActual) {
+      suscribirRtdb(uidActual);
     }
-
-    if (obra.recordId) modal.dataset.lptBitacoraRecordId = obra.recordId;
-    modal.dataset.lptBitacoraObraCanon = obra.titulo;
+    return true;
   }
+
+  window.publicarPuenteObra = publicarPuenteObra;
+  window.obtenerPuenteObra = obtenerPuenteObra;
+  window.sincronizarFirebase = sincronizarFirebase;
+  window.guardarSesionesLocal = guardarSesionesLocal;
 
   document.addEventListener("input", () => publicarPuenteObra(false), true);
   document.addEventListener("change", () => publicarPuenteObra(false), true);
 
-  document.addEventListener("click", function (ev) {
-    const btn = ev.target && ev.target.closest ? ev.target.closest("button, a") : null;
-    if (!btn) return;
-    const t = norm(btn.textContent || "");
+  let intentos = 0;
+  const timer = setInterval(() => {
+    intentos += 1;
+    const ok = enlazarAuthFirebase();
+    publicarPuenteObra(false);
+    if (ok || intentos >= 20) clearInterval(timer);
+  }, 500);
 
-    if (t.includes("abrir ruleta") || t.includes("editar") || t.includes("leer") || t.includes("guardar registro")) {
-      setTimeout(() => publicarPuenteObra(true), 180);
-    }
-
-    if (t.includes("sincronizar con obra activa")) {
-      setTimeout(() => {
-        publicarPuenteObra(true);
-        volcarObraAlModal(true);
-      }, 60);
-    } else if (t.includes("nueva sesion de lectura") || t.includes("sesion de lectura") || t.includes("lectura por sesion")) {
-      setTimeout(() => {
-        publicarPuenteObra(true);
-        if (activeUid) sincronizarFirebase(leerSesionesLocal());
-        volcarObraAlModal(false);
-      }, 150);
-    } else if (t === "guardar sesion") {
-      const obra = obtenerPuenteObra();
-      setTimeout(() => {
-        const list = leerSesionesLocal();
-        if (!list.length) return;
-        const modal = encontrarModalSesion();
-        const input = modal ? modal.querySelector("#lpt-ses-book, input[type='text']") : null;
-        const elegido = (input && input.value.trim()) || (obra && obra.titulo) || list[0].obra || "";
-
-        list[0] = Object.assign({}, list[0], {
-          obra: elegido,
-          obraCanon: (obra && obra.titulo) || elegido,
-          bitacoraRecordId: (obra && obra.recordId) || (modal && modal.dataset.lptBitacoraRecordId) || list[0].bitacoraRecordId || "",
-          updatedAt: new Date().toISOString()
-        });
-        guardarSesionesLocal(list);
-        sincronizarFirebase(list);
-      }, 180);
-    }
-  }, true);
-
-  setTimeout(() => {
-    publicarPuenteObra(true);
+  window.addEventListener("load", () => {
     enlazarAuthFirebase();
-  }, 700);
+    publicarPuenteObra(true);
+  });
 })();
 </script>
 </body>
