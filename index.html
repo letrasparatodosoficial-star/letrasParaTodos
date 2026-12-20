@@ -22962,594 +22962,240 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }
 
-  function imprimirSoloEstaSesion(s, idxFallback) {
-    const lista = leerSesionesLimpias();
-    const ses = s || lista[idxFallback] || lista[0];
-    if (!ses) return;
+  <script>
+  (function () {
+    if (window.__lptSesionesUnificadoV2) return;
+    window.__lptSesionesUnificadoV2 = true;
 
-    const num = ses.sessionNumber ?? ses.numero ?? (idxFallback >= 0 ? idxFallback + 1 : 1);
-    const obra = ses.obra || ses.titulo || 'Sesión de lectura';
-    const fecha = ses.date || ses.fecha || '';
-    const avance = ses.pages ?? ses.avance ?? '';
-    const pers = aLista(ses.characters ?? ses.personajes, /,\s*/).join(', ');
-    const citas = aLista(ses.quotes ?? ses.citas, /\s*(?:\/|\n|\|)\s*/).join('” / “');
-    const notas = ses.notas || ses.themes || '';
-    const rating = Number(ses.rating) || 0;
+    const KEY_SES = 'lpt_reading_sessions_v1';
+    const KEY_OBRA = 'lpt_ruleta_obra_activa_v1';
+    const KEY_HIST = 'lpt_ruleta_historial_v1';
+    let editId = null;
+    let timer = null;
 
-    const docHtml = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><title>Sesión N.º ${escHtml(num)} · ${escHtml(obra)}</title><style>
-      body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#1e2420;background:#fbf8f3;max-width:780px;margin:0 auto;}
-      .hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #1f4d3a;padding-bottom:12px;margin-bottom:18px;}
-      .box{background:#fff;border:1px solid #dcd6c8;border-radius:12px;padding:18px;}
-      .row{margin-bottom:10px;font-size:13.5px;line-height:1.45;}
-      @media print{body{background:#fff;padding:10px;}}
-    </style></head><body>
-      <div class="hdr">
-        <div style="display:flex;align-items:center;gap:12px;">${logoHTML()}<div><div style="font-weight:700;color:#1f4d3a;font-size:17px;">MI BITÁCORA — Letras Para Todos</div><div style="font-size:12px;color:#6b6257;">Sesión individual de lectura</div></div></div>
-        <div style="font-size:12px;color:#6b6257;">${escHtml(new Date().toLocaleDateString('es-CO'))}</div>
-      </div>
-      <div class="box">
-        <h1 style="margin:0 0 10px 0;color:#1f4d3a;font-size:20px;">Sesión N.º ${escHtml(num)} · ${escHtml(obra)}</h1>
-        <div class="row"><strong>Fecha:</strong> ${escHtml(fecha || 'Sin fecha')} ${avance !== '' ? `· <strong>Avance:</strong> ${escHtml(avance)}` : ''} ${rating ? `· <strong>Calificación:</strong> ${'★'.repeat(rating)}${'☆'.repeat(Math.max(0, 5 - rating))}` : ''}</div>
-        ${pers ? `<div class="row"><strong>Personajes:</strong> ${escHtml(pers)}</div>` : ''}
-        ${citas ? `<div class="row"><strong>Citas:</strong> “${escHtml(citas)}”</div>` : ''}
-        ${notas ? `<div class="row" style="white-space:pre-line;"><strong>Notas y temas:</strong> ${escHtml(notas)}</div>` : ''}
-      </div>
-      <script>window.onload=function(){setTimeout(function(){window.print();},100);window.onafterprint=function(){window.close();};};<\/script>
-    </body></html>`;
+    const readJSON = (k, fb) => {
+      try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fb; } catch (_) { return fb; }
+    };
+    const writeJSON = (k, v) => {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+    };
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 
-    const win = window.open('', '_blank', 'width=860,height=680');
-    if (win) {
-      win.document.open();
-      win.document.write(docHtml);
-      win.document.close();
-    } else {
-      window.print();
+    function guardarObraRuleta(titulo) {
+      const clean = String(titulo || '').trim();
+      if (!clean || clean.length < 2) return;
+      const payload = { titulo: clean, source: 'ruleta', updatedAt: new Date().toISOString() };
+      writeJSON(KEY_OBRA, payload);
+      const hist = readJSON(KEY_HIST, []);
+      const next = [clean, ...(Array.isArray(hist) ? hist.filter(x => x !== clean) : [])].slice(0, 30);
+      writeJSON(KEY_HIST, next);
+      aplicarObra(clean, true);
     }
-  }
 
-  function resolverIndiceSesionDesdeBoton(btn, lista) {
-    const card = btn.closest('[data-session-id], .lpt-ses-card, .lpt-sesion-card, .session-card, .card, li, article');
-    const sid = card?.dataset?.sessionId;
-    if (sid) {
-      const i = lista.findIndex((x) => String(x.id) === String(sid));
-      if (i >= 0) return i;
+    function obtenerObras() {
+      const active = readJSON(KEY_OBRA, null)?.titulo || '';
+      const hist = readJSON(KEY_HIST, []);
+      const set = new Set([active, ...(Array.isArray(hist) ? hist : [])].map(s => String(s || '').trim()).filter(Boolean));
+      return { active, list: Array.from(set) };
     }
-    return lista.length ? 0 : -1;
-  }
 
-  function cargarSesionEnFormulario(ses) {
-    if (!ses) return;
-    window.__lptEditandoSesionId = ses.id || null;
+    function aplicarObra(tituloOverride, force) {
+      const { active, list } = obtenerObras();
+      const chosen = String(tituloOverride || active || '').trim();
+      const input = document.getElementById('lpt-ses-book');
+      if (!input) return;
 
-    const tabForm = document.querySelector('[data-tab="form"], #lpt-ses-tab-form');
-    if (tabForm && typeof tabForm.click === 'function') tabForm.click();
+      const dlId = input.getAttribute('list') || 'lpt-ruleta-dl';
+      let dl = document.getElementById(dlId);
+      if (!dl) {
+        dl = document.createElement('datalist');
+        dl.id = dlId;
+        input.setAttribute('list', dlId);
+        input.parentElement?.appendChild(dl);
+      }
+      dl.innerHTML = list.map(t => `<option value="${esc(t)}"></option>`).join('');
 
-    const setVal = (selectors, val) => {
+      if (chosen && (force || (!input.value && document.activeElement !== input))) {
+        input.value = chosen;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+
+    async function syncFirebase(sessions) {
+      try {
+        const rtdb = window.firebase?.database ? window.firebase.database() : null;
+        const uid = window.firebase?.auth?.()?.currentUser?.uid || window.__lptCurrentUid || null;
+        if (!rtdb || !uid) return;
+        const map = {};
+        sessions.forEach(s => { if (s?.id) map[s.id] = s; });
+        await rtdb.ref(`usuarios/${uid}/bitacora/sesiones_lectura`).set(map);
+      } catch (err) {
+        console.warn('[LPT Sync]', err?.message || err);
+      }
+    }
+
+    function setField(selectors, val) {
       for (const sel of selectors) {
         const el = document.querySelector(sel);
         if (el) {
           el.value = val ?? '';
           el.dispatchEvent(new Event('input', { bubbles: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
-          return true;
+          return;
         }
       }
-      return false;
-    };
-
-    setVal(['#lpt-ses-book', 'input[name*="obra" i]', 'input[id*="obra" i]', 'input[placeholder*="obra" i]'], ses.obra || ses.titulo || '');
-    setVal(['#lpt-ses-num', 'input[name*="num" i]', 'input[id*="num" i]', 'input[placeholder*="sesión" i]'], ses.sessionNumber ?? ses.numero ?? '');
-    setVal(['#lpt-ses-date', 'input[type="date"]', 'input[id*="date" i]', 'input[id*="fecha" i]'], ses.date || ses.fecha || '');
-    setVal(['#lpt-ses-pages', 'input[id*="page" i]', 'input[id*="avance" i]', 'input[placeholder*="avance" i]'], ses.pages ?? ses.avance ?? '');
-    setVal(['#lpt-ses-chars', 'input[id*="char" i]', 'input[id*="personaj" i]', 'input[placeholder*="personaj" i]'], aLista(ses.characters ?? ses.personajes, /,\s*/).join(', '));
-    setVal(['#lpt-ses-quotes', 'textarea[id*="quote" i]', 'textarea[id*="cita" i]', 'input[id*="cita" i]'], aLista(ses.quotes ?? ses.citas, /\s*(?:\/|\n|\|)\s*/).join(' / '));
-    setVal(['#lpt-ses-themes', 'textarea[id*="theme" i]', 'textarea[id*="nota" i]', 'textarea[id*="tema" i]'], ses.notas || ses.themes || '');
-    setVal(['#lpt-ses-rating', 'select[id*="rating" i]', 'select[id*="calif" i]'], ses.rating || 3);
-  }
-
-  document.addEventListener('click', function (ev) {
-    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (!btn) return;
-    const t = (btn.textContent || '').trim().toLowerCase();
-
-    if (t === 'editar') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      const lista = leerSesionesLimpias();
-      const idx = resolverIndiceSesionDesdeBoton(btn, lista);
-      if (idx >= 0) cargarSesionEnFormulario(lista[idx]);
-      return;
     }
 
-    if (t.includes('guardar y sincronizar') || t.includes('guardar registro') || t === 'guardar') {
-      const ficha = capturarFichaActual();
-      setTimeout(() => {
-        const actuales = leerSesionesLimpias();
-        if (window.__lptEditandoSesionId) {
-          const editIdx = actuales.findIndex((x) => String(x.id) === String(window.__lptEditandoSesionId));
-          if (editIdx > 0) {
-            const editada = actuales.shift();
-            const targetIdx = actuales.findIndex((x) => String(x.id) === String(window.__lptEditandoSesionId));
-            if (targetIdx < 0 && editada) actuales.splice(Math.min(editIdx, actuales.length), 0, editada);
-          }
-          window.__lptEditandoSesionId = null;
-        }
-        persistirLocalYNube(actuales, ficha);
-      }, 100);
-      return;
+    function leerFormulario(modal) {
+      const { active } = obtenerObras();
+      const obra = (modal.querySelector('#lpt-ses-book')?.value || active || '').trim();
+      const numero = (modal.querySelector('#lpt-ses-number, #lpt-ses-num')?.value || '').trim();
+      const fecha = (modal.querySelector('#lpt-ses-date')?.value || '').trim();
+      const avance = (modal.querySelector('#lpt-ses-pages')?.value || '').trim();
+      const rating = (modal.querySelector('#lpt-ses-rating')?.value || '3').trim();
+      const notas = (modal.querySelector('#lpt-ses-themes, textarea')?.value || '').trim();
+      return { obra, numero, fecha, avance, rating, notas };
     }
 
-    if (t.includes('imprimir ficha') || t.includes('imprimir lectura')) {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      imprimirLecturaConSesiones();
-      return;
-    }
-
-    if (t.includes('imprimir sesión') || t === 'imprimir') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      const lista = leerSesionesLimpias();
-      const idx = resolverIndiceSesionDesdeBoton(btn, lista);
-      imprimirSoloEstaSesion(lista[idx], idx);
-      return;
-    }
-
-    if (t === 'eliminar') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      const lista = leerSesionesLimpias();
-      const idx = resolverIndiceSesionDesdeBoton(btn, lista);
-      if (idx < 0) return;
-      const nombre = lista[idx].obra || lista[idx].titulo || `Sesión ${idx + 1}`;
-      if (!confirm(`¿Eliminar "${nombre}"?`)) return;
-      lista.splice(idx, 1);
-      persistirLocalYNube(lista);
-    }
-  }, true);
-(function ocultarGuardarEImprimirEnTarjeta() {
-    function limpiar() {
-      document.querySelectorAll('.lpt-ses-card button').forEach((btn) => {
-        const txt = (btn.textContent || '').trim().toLowerCase();
-        if (txt === 'guardar' || txt === 'imprimir') {
-          btn.style.display = 'none';
+    function actualizarContador(count) {
+      document.querySelectorAll('button, a, span').forEach(el => {
+        if (el.children.length === 0 && /Sesión de lectura\s+\d+\s*ses\./i.test((el.textContent || '').trim())) {
+          el.textContent = `Sesión de lectura ${count} ses.`;
         }
       });
     }
-    limpiar();
-    const obs = new MutationObserver(limpiar);
-    obs.observe(document.body, { childList: true, subtree: true });
-  })();
-  escucharCambiosRemotos();
-  setTimeout(() => refrescarUI(leerSesionesLimpias()), 350);
-})();
-  function escucharNube() {
-    if (typeof firebase === 'undefined' || !firebase.database) {
-      setTimeout(escucharNube, 1500);
-      return;
+
+    function imprimirSesion(s) {
+      const w = window.open('', '_blank', 'width=820,height=640');
+      if (!w) return;
+      w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Sesión ${esc(s.numero || '')}</title><style>body{font-family:Georgia,serif;padding:24px;max-width:760px;margin:0 auto}</style></head><body><h2>Sesión N.º ${esc(s.numero || '—')} · ${esc(s.obra || 'Sin obra')}</h2><p><strong>Fecha:</strong> ${esc(s.fecha || '—')} · <strong>Avance:</strong> ${esc(s.avance || '—')} · <strong>Calificación:</strong> ${esc(s.rating || '3')}/5</p>${s.notas ? `<pre style="white-space:pre-wrap">${esc(s.notas)}</pre>` : ''}<script>window.onload=()=>setTimeout(()=>{window.print();window.close();},120)</script></body></html>`);
+      w.document.close();
     }
 
-    const ref = firebase.database().ref(RUTA_RTDB);
-    ref.on('value', (snap) => {
-      if (bloqueandoSync) return;
-      const rem = snap.val();
-      if (!rem || !Array.isArray(rem.sesiones)) return;
+    function findModal() {
+      return Array.from(document.querySelectorAll('div, section, dialog')).find(el => {
+        const t = el.textContent || '';
+        return /Lectura por Sesión/i.test(t) && el.querySelector('#lpt-ses-book, button');
+      });
+    }
 
-      const estado = obtenerColeccionSesiones();
-      if (JSON.stringify(estado.items) !== JSON.stringify(rem.sesiones)) {
-        bloqueandoSync = true;
-        try {
-          if (estado.envoltorio) estado.envoltorio.sesiones = rem.sesiones;
-          Storage.prototype.setItem.call(
-            localStorage,
-            estado.clave,
-            JSON.stringify(estado.envoltorio ? estado.envoltorio : rem.sesiones)
-          );
-          if (typeof aplicarRemotoEnDispositivo === 'function') {
-            try {
-              aplicarRemotoEnDispositivo({ lptSesionLecturaPersistente: rem });
-            } catch (_) {}
-          }
-        } finally {
-          setTimeout(() => {
-            bloqueandoSync = false;
-           if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
-          }, 300);
-        }
+    function renderLista(modal) {
+      const sessions = readJSON(KEY_SES, []);
+      const arr = Array.isArray(sessions) ? sessions : [];
+      actualizarContador(arr.length);
+
+      let host = modal.querySelector('#lpt-sesiones-lista-unica');
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'lpt-sesiones-lista-unica';
+        host.style.cssText = 'margin-top:12px;display:flex;flex-direction:column;gap:8px;';
+        const anchor = modal.querySelector('input[placeholder*="Filtrar por obra" i]')?.closest('div')?.parentElement || modal;
+        anchor.appendChild(host);
       }
-    });
-  }
 
-  window.addEventListener('DOMContentLoaded', () => {
-    if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} }
-    escucharNube();
-
-    const obs = new MutationObserver(() => {
-      if (!bloqueandoSync) {
-        clearTimeout(obs._timer);
-        obs._timer = setTimeout(() => { if (typeof decorarTarjetasModal === 'function') { try { decorarTarjetasModal(); } catch (_) {} } }, 120);
-      }
-    });
-    obs.observe(document.body, { childList: true, subtree: true });
-  });
-})();
-      <script>
-(function () {
-  if (window.__lptPuenteRuletaSesion) return;
-  window.__lptPuenteRuletaSesion = true;
-
-  const CLAVE_SESIONES = 'lpt_reading_sessions_v1';
-  const CLAVE_OBRA_ACTIVA = 'lpt_ruleta_obra_activa_v1';
-
-  function leerJSON(k, fb) {
-    try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (_) { return fb; }
-  }
-  function escribirJSON(k, v) {
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
-  }
-
-  function detectarObraBitacora() {
-    const guardada = leerJSON(CLAVE_OBRA_ACTIVA, null);
-    if (guardada?.titulo) return String(guardada.titulo).trim();
-
-    // Busca el título del último documento trabajado en Inicio / Actividad Reciente
-    const candidatos = Array.from(document.querySelectorAll('h2, h3, h4, a, strong, span'))
-      .map(el => (el.textContent || '').trim())
-      .filter(t => /\(Edición\s+(Crítica|Anotada)\)/i.test(t) || /Carta al padre/i.test(t));
-
-    return candidatos[0] || '';
-  }
-
-  function empujarObraASesion() {
-    const titulo = detectarObraBitacora();
-    if (!titulo) return;
-
-    const input = document.getElementById('lpt-ses-book');
-    const chk = document.getElementById('lpt-ses-associate-book');
-    if (chk && !chk.checked) chk.checked = true;
-
-    if (input) {
-      input.value = titulo;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-
-    const dl = document.getElementById('lpt-ses-book-datalist');
-    if (dl && !Array.from(dl.options).some(o => o.value === titulo)) {
-      const opt = document.createElement('option');
-      opt.value = titulo;
-      dl.appendChild(opt);
-    }
-  }
-
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('button, a');
-    if (!btn) return;
-    const txt = (btn.textContent || '').trim();
-
-    if (/nueva sesión de lectura|sincronizar con obra activa|lectura por sesión/i.test(txt)) {
-      setTimeout(empujarObraASesion, 120);
-    }
-
-    if (/^guardar sesión$/i.test(txt)) {
-      const obra = (document.getElementById('lpt-ses-book')?.value || detectarObraBitacora() || '').trim();
-      const numero = document.getElementById('lpt-ses-number')?.value || '';
-      const fecha = document.getElementById('lpt-ses-date')?.value || '';
-      const avance = document.getElementById('lpt-ses-pages')?.value || '';
-      const rating = document.getElementById('lpt-ses-rating')?.value || '3';
-
-      if (!obra) return;
-
-      const actual = leerJSON(CLAVE_SESIONES, []);
-      const lista = Array.isArray(actual) ? actual : [];
-      const sesion = {
-        id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        obra,
-        numero,
-        fecha,
-        avance,
-        rating,
-        updatedAt: new Date().toISOString()
-      };
-
-      const siguiente = [sesion, ...lista];
-      escribirJSON(CLAVE_SESIONES, siguiente);
-
-      if (typeof window.lptGuardarSesionSync === 'function') {
-        try { window.lptGuardarSesionSync(sesion); } catch (_) {}
-      }
-    }
-  }, true);
-
-  setTimeout(empujarObraASesion, 500);
-})();
-</script>
-  <script>
-(function () {
-  if (window.__lptSesionesIntegralV1) return;
-  window.__lptSesionesIntegralV1 = true;
-
-  const KEY_SESIONES = 'lpt_reading_sessions_v1';
-  const KEY_OBRA = 'lpt_ruleta_obra_activa_v1';
-  const DB_URL = 'https://letrasparatodos-311a5-default-rtdb.firebaseio.com';
-  let editId = null;
-
-  const readJSON = (k, fb) => {
-    try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fb; } catch (_) { return fb; }
-  };
-  const writeJSON = (k, v) => {
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
-  };
-
-  function getActiveBookTitle() {
-    const saved = readJSON(KEY_OBRA, null);
-    if (saved?.titulo) return String(saved.titulo).trim();
-    const docEl = Array.from(document.querySelectorAll('h1, h2, h3, a, strong, span'))
-      .map(el => (el.textContent || '').trim())
-      .find(t => /\(Edición\s+(Crítica|Anotada)\)/i.test(t));
-    return docEl || '';
-  }
-
-  function findModal() {
-    return Array.from(document.querySelectorAll('div, section, dialog')).find(el => {
-      const t = el.textContent || '';
-      return /Lectura por Sesión\s*·\s*Bitácora Literaria/i.test(t) &&
-             el.querySelector('#lpt-ses-book, input[placeholder*="obra" i]');
-    });
-  }
-
-  function setField(id, val) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.value = val ?? '';
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  function syncBookIntoModal(modal) {
-    const title = getActiveBookTitle();
-    if (!title) return;
-    const bookInput = modal.querySelector('#lpt-ses-book');
-    if (bookInput && document.activeElement !== bookInput && !bookInput.dataset.userEdited) {
-      bookInput.value = title;
-      bookInput.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    const chk = modal.querySelector('#lpt-ses-associate-book');
-    if (chk && !chk.checked) chk.checked = true;
-  }
-
-  async function syncSessionsToFirebase(sessions) {
-    try {
-      const rtdb = window.firebase?.database ? window.firebase.database() : null;
-      const auth = window.firebase?.auth ? window.firebase.auth() : null;
-      const uid = auth?.currentUser?.uid || window.__lptCurrentUid || null;
-      if (!rtdb || !uid) {
-        console.warn('[LPT Sync] Sin UID o SDK compat activo; se mantiene respaldo local en', KEY_SESIONES);
+      if (!arr.length) {
+        host.innerHTML = '';
         return;
       }
-      const map = {};
-      sessions.forEach(s => { if (s?.id) map[s.id] = s; });
-      await rtdb.ref(`usuarios/${uid}/bitacora/sesiones_lectura`).set(map);
-      await rtdb.ref(`usuarios/${uid}/bitacora/lptSesionLecturaPersistente/activeBookText`).set(getActiveBookTitle() || '');
-    } catch (err) {
-      console.warn('[LPT Sync] Error al sincronizar sesiones:', err?.message || err);
-    }
-  }
 
-  function updateFloatingCounter(count) {
-    document.querySelectorAll('button, a, span').forEach(el => {
-      if (el.children.length === 0 && /Sesión de lectura\s+\d+\s*ses\./i.test((el.textContent || '').trim())) {
-        el.textContent = `Sesión de lectura ${count} ses.`;
+      host.innerHTML = arr.map(s => `
+        <div data-sid="${esc(s.id)}" style="border:1px solid #d6cbb8;border-radius:10px;padding:10px;background:#fffdf9;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div>
+            <strong>Sesión N.º ${esc(s.numero || '—')} · ${esc(s.obra || 'Sin obra')}</strong>
+            <div style="font-size:12px;opacity:.8;">Fecha: ${esc(s.fecha || '—')} · Avance: ${esc(s.avance || '—')} · ★ ${esc(s.rating || '3')}/5</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" data-act="edit" style="padding:4px 10px;border-radius:6px;border:none;background:#b45309;color:#fff;cursor:pointer;font-size:12px;">Editar</button>
+            <button type="button" data-act="del" style="padding:4px 10px;border-radius:6px;border:none;background:#b91c1c;color:#fff;cursor:pointer;font-size:12px;">Eliminar</button>
+            <button type="button" data-act="print" style="padding:4px 10px;border-radius:6px;border:none;background:#14532d;color:#fff;cursor:pointer;font-size:12px;">Imprimir</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.addEventListener('message', (ev) => {
+      const d = ev?.data;
+      const titulo = d?.obra || d?.titulo || d?.bookTitle || d?.payload?.titulo;
+      if (titulo && /ruleta/i.test(String(d?.source || d?.type || ''))) guardarObraRuleta(titulo);
+    });
+    window.addEventListener('message', (ev) => {
+      const d = ev?.data;
+      const titulo = d?.obra || d?.titulo || d?.bookTitle || d?.payload?.titulo;
+      if (titulo && /ruleta/i.test(String(d?.source || d?.type || ''))) guardarObraRuleta(titulo);
+    });
+
+    document.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const modal = findModal();
+      if (!modal || !modal.contains(btn)) return;
+
+      const act = btn.dataset.act;
+      const card = btn.closest('[data-sid]');
+      const sid = card?.dataset?.sid;
+
+      if (act === 'edit' && sid) {
+        const s = readJSON(KEY_SES, []).find(x => String(x.id) === String(sid));
+        if (!s) return;
+        editId = s.id;
+        const tab = Array.from(modal.querySelectorAll('button, [role="tab"]')).find(b => /1\.\s*Registrar/i.test(b.textContent || ''));
+        tab?.click();
+        setTimeout(() => {
+          setField(['#lpt-ses-book'], s.obra);
+          setField(['#lpt-ses-number', '#lpt-ses-num'], s.numero);
+          setField(['#lpt-ses-date'], s.fecha);
+          setField(['#lpt-ses-pages'], s.avance);
+          setField(['#lpt-ses-rating'], s.rating || '3');
+          setField(['#lpt-ses-themes'], s.notas || '');
+        }, 60);
+        return;
       }
-    });
-  }
 
-  function renderSessionsUI(modal) {
-    const list = readJSON(KEY_SESIONES, []);
-    const arr = Array.isArray(list) ? list : [];
-    updateFloatingCounter(arr.length || 3);
+      if (act === 'del' && sid) {
+        const next = readJSON(KEY_SES, []).filter(x => String(x.id) !== String(sid));
+        writeJSON(KEY_SES, next);
+        if (editId === sid) editId = null;
+        renderLista(modal);
+        await syncFirebase(next);
+        return;
+      }
 
-    let host = modal.querySelector('#lpt-sesiones-integrado');
-    if (!host) {
-      host = document.createElement('div');
-      host.id = 'lpt-sesiones-integrado';
-      host.style.cssText = 'margin-top:12px;display:flex;flex-direction:column;gap:8px;';
-      const target = modal.querySelector('input[placeholder*="Filtrar por obra" i]')?.closest('div')?.parentElement || modal;
-      target.appendChild(host);
-    }
+      if (act === 'print' && sid) {
+        const s = readJSON(KEY_SES, []).find(x => String(x.id) === String(sid));
+        if (s) imprimirSesion(s);
+        return;
+      }
 
-    host.innerHTML = '';
-    arr.forEach(s => {
-      const card = document.createElement('div');
-      card.style.cssText = 'border:1px solid #d6cbb8;border-radius:10px;padding:10px;background:#fffdf9;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;';
-
-      const meta = document.createElement('div');
-      meta.innerHTML = `<strong>Sesión N.º ${s.numero || '—'} · ${s.obra || getActiveBookTitle() || 'Sin obra'}</strong><div style="font-size:12px;opacity:.8;">Fecha: ${s.fecha || '—'} · Avance: ${s.avance || '—'} · ★ ${s.calificacion || '3'}/5</div>`;
-
-      const btns = document.createElement('div');
-      btns.style.cssText = 'display:flex;gap:6px;';
-
-      const mk = (label, bg, fn) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = label;
-        b.style.cssText = `padding:4px 10px;border-radius:6px;border:none;color:#fff;background:${bg};cursor:pointer;font-size:12px;`;
-        b.onclick = fn;
-        return b;
-      };
-
-      btns.append(
-        mk('Editar', '#b45309', () => {
-          editId = s.id;
-          const tab = Array.from(modal.querySelectorAll('button, [role="tab"]'))
-            .find(b => /1\.\s*Registrar\s*\/\s*Editar\s*Sesión/i.test(b.textContent || ''));
-          if (tab) tab.click();
-          setTimeout(() => {
-            setField('lpt-ses-book', s.obra || getActiveBookTitle());
-            setField('lpt-ses-number', s.numero);
-            setField('lpt-ses-date', s.fecha);
-            setField('lpt-ses-pages', s.avance);
-            setField('lpt-ses-rating', s.calificacion || '3');
-          }, 60);
-        }),
-        mk('Eliminar', '#b91c1c', async () => {
-          const next = readJSON(KEY_SESIONES, []).filter(x => x.id !== s.id);
-          writeJSON(KEY_SESIONES, next);
-          if (editId === s.id) editId = null;
-          renderSessionsUI(modal);
-          await syncSessionsToFirebase(next);
-        }),
-        mk('Imprimir', '#14532d', () => {
-          const w = window.open('', '_blank', 'width=760,height=560');
-          if (!w) return;
-          w.document.write(`<pre style="font-family:Georgia,serif;padding:24px;white-space:pre-wrap;">Sesión N.º ${s.numero || '—'}\nObra: ${s.obra || getActiveBookTitle() || '—'}\nFecha: ${s.fecha || '—'}\nAvance: ${s.avance || '—'}\nCalificación: ${s.calificacion || '3'}/5</pre>`);
-          w.document.close();
-          w.print();
-        })
-      );
-
-      card.append(meta, btns);
-      host.appendChild(card);
-    });
-  }
-
-  function bindSave(modal) {
-    const saveBtn = Array.from(modal.querySelectorAll('button'))
-      .find(b => /^guardar sesión$/i.test((b.textContent || '').trim()));
-    if (!saveBtn) return;
-    saveBtn.disabled = false;
-    saveBtn.style.display = '';
-
-    if (!saveBtn.dataset.lptIntegralBound) {
-      saveBtn.dataset.lptIntegralBound = '1';
-      saveBtn.addEventListener('click', async () => {
-        const obra = (modal.querySelector('#lpt-ses-book')?.value || getActiveBookTitle() || '').trim();
-        const numero = (modal.querySelector('#lpt-ses-number')?.value || '').trim();
-        const fecha = (modal.querySelector('#lpt-ses-date')?.value || '').trim();
-        const avance = (modal.querySelector('#lpt-ses-pages')?.value || '').trim();
-        const calificacion = (modal.querySelector('#lpt-ses-rating')?.value || '3').trim();
-        if (!obra && !numero && !avance) return;
-
-        const current = readJSON(KEY_SESIONES, []);
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      if (txt === 'guardar sesión' || txt === 'guardar y sincronizar') {
+        const data = leerFormulario(modal);
+        if (!data.obra && !data.numero && !data.avance) return;
+        const list = readJSON(KEY_SES, []);
         const now = new Date().toISOString();
-        let next;
-        if (editId) {
-          next = current.map(x => x.id === editId ? { ...x, obra, numero, fecha, avance, calificacion, updatedAt: now } : x);
-          editId = null;
-        } else {
-          const item = { id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), obra, numero, fecha, avance, calificacion, updatedAt: now };
-          next = [item, ...current];
-        }
-        writeJSON(KEY_SESIONES, next);
-        renderSessionsUI(modal);
-        await syncSessionsToFirebase(next);
-      }, true);
-    }
-  }
+        const next = editId
+          ? list.map(x => x.id === editId ? { ...x, ...data, updatedAt: now } : x)
+          : [{ id: 'ses_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...data, updatedAt: now }, ...list];
+        editId = null;
+        writeJSON(KEY_SES, next);
+        renderLista(modal);
+        await syncFirebase(next);
+      }
+    }, true);
 
-  document.addEventListener('input', e => {
-    if (e.target?.id === 'lpt-ses-book') e.target.dataset.userEdited = '1';
-  }, true);
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const modal = findModal();
+        if (!modal) return;
+        aplicarObra(null, false);
+        renderLista(modal);
+      }, 150);
+    };
 
-  const tick = () => {
-    const modal = findModal();
-    if (!modal) return;
-    syncBookIntoModal(modal);
-    bindSave(modal);
-    renderSessionsUI(modal);
-  };
-
-  new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
-  setInterval(tick, 1200);
-})();
-</script>
-  <script>
-(function () {
-  if (window.__lptSoloRuletaASesion) return;
-  window.__lptSoloRuletaASesion = true;
-
-  const KEY_RULETA = 'lpt_ruleta_obra_activa_v1';
-  const KEY_HIST_RULETA = 'lpt_ruleta_historial_v1';
-
-  const readJSON = (k, fb) => {
-    try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fb; } catch (_) { return fb; }
-  };
-  const writeJSON = (k, v) => {
-    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
-  };
-
-  function guardarObraRuleta(titulo) {
-    const clean = String(titulo || '').trim();
-    if (!clean || clean.length < 3) return;
-    const payload = { titulo: clean, source: 'ruleta', updatedAt: new Date().toISOString() };
-    writeJSON(KEY_RULETA, payload);
-
-    const hist = readJSON(KEY_HIST_RULETA, []);
-    const nextHist = [clean, ...(Array.isArray(hist) ? hist.filter(x => x !== clean) : [])].slice(0, 25);
-    writeJSON(KEY_HIST_RULETA, nextHist);
-
-    window.dispatchEvent(new CustomEvent('lpt:ruleta-obra-elegida', { detail: payload }));
-    aplicarObraRuletaAlModal(clean, true);
-  }
-
-  function aplicarObraRuletaAlModal(tituloOverride, force) {
-    const actual = tituloOverride || readJSON(KEY_RULETA, null)?.titulo || '';
-    if (!actual) return;
-
-    const input = document.getElementById('lpt-ses-book');
-    if (!input) return;
-
-    const listId = input.getAttribute('list') || 'lpt-ruleta-obras-datalist';
-    let dl = document.getElementById(listId);
-    if (!dl) {
-      dl = document.createElement('datalist');
-      dl.id = listId;
-      input.setAttribute('list', listId);
-      input.parentElement?.appendChild(dl);
-    }
-
-    const hist = readJSON(KEY_HIST_RULETA, []);
-    const obras = Array.from(new Set([actual, ...(Array.isArray(hist) ? hist : [])]));
-    dl.innerHTML = '';
-    obras.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t;
-      dl.appendChild(opt);
-    });
-
-    if (force || document.activeElement !== input) {
-      input.value = actual;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-  }
-
-  // Captura selecciones hechas dentro de la Ruleta Literaria (no de Actividad Reciente)
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('button, [role="button"]');
-    if (!btn) return;
-    const label = (btn.textContent || '').trim();
-    const container = btn.closest('[class*="ruleta" i], [id*="ruleta" i], [data-module*="ruleta" i]');
-
-    if (container && /enviar|pasar|usar|seleccionar|elegir|bitácora|sesión|confirmar/i.test(label)) {
-      const candidate =
-        container.querySelector('[class*="resultado" i], [class*="ganador" i], [class*="obra" i], h2, h3, strong')
-          ?.textContent?.trim() || '';
-      if (candidate) guardarObraRuleta(candidate);
-    }
-
-    if (/nueva sesión de lectura|sincronizar con obra activa|lectura por sesión/i.test(label)) {
-      setTimeout(() => aplicarObraRuletaAlModal(null, true), 120);
-    }
-  }, true);
-
-  window.addEventListener('lpt:ruleta-obra-elegida', (ev) => {
-    if (ev?.detail?.titulo) aplicarObraRuletaAlModal(ev.detail.titulo, true);
-  });
-
-  new MutationObserver(() => aplicarObraRuletaAlModal(null, false))
-    .observe(document.body, { childList: true, subtree: true });
-})();
-</script>
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    setTimeout(schedule, 300);
+  })();
+  </script>
 </body>
 </html>
