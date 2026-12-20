@@ -13735,6 +13735,86 @@ window.sincronizarBitacoraNube = async function (payloadData) {
     }
   }, true);
 })();
+  (() => {
+  if (window.__lptPatchSesionRTDBv3) return;
+  window.__lptPatchSesionRTDBv3 = true;
+
+  function leerObraVigente() {
+    try {
+      if (typeof window.obtenerPuenteObra === "function") {
+        const o = window.obtenerPuenteObra();
+        if (o && o.titulo) return o;
+      }
+    } catch (_) {}
+    try {
+      const raw =
+        localStorage.getItem("lpt_obra_activa_puente_v1") ||
+        localStorage.getItem("lpt_sesion_activa_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.titulo) return parsed;
+      }
+    } catch (_) {}
+    return window.__lptObraActivaPuente || null;
+  }
+
+  function escribirSesionActivaRTDB(obra) {
+    if (!obra || !obra.titulo) return;
+    try {
+      if (!window.firebase || typeof window.firebase.auth !== "function" || typeof window.firebase.database !== "function") return;
+      const user = window.firebase.auth().currentUser;
+      if (!user || !user.uid) return;
+      window.firebase
+        .database()
+        .ref(`users/${user.uid}/sesionActiva`)
+        .update({
+          recordId: obra.recordId || "",
+          titulo: obra.titulo,
+          autor: obra.autor || "",
+          updatedAt: new Date().toISOString()
+        })
+        .catch(() => {});
+    } catch (_) {}
+  }
+
+  function refrescarModalYConteo() {
+    const obra = leerObraVigente();
+    const mod = document.getElementById("lpt-sesion-lectura-module");
+    if (obra && mod) {
+      const inputObra = mod.querySelector('input[name*="obra" i], input[id*="obra" i], input[placeholder*="obra" i]');
+      if (inputObra && inputObra.value !== obra.titulo) {
+        inputObra.value = obra.titulo;
+        inputObra.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      escribirSesionActivaRTDB(obra);
+    }
+    try {
+      if (typeof window.sincronizarBitacoraNube === "function") {
+        window.sincronizarBitacoraNube({ lptSesionLecturaPersistente: { updatedAt: Date.now() } });
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const txt = (btn.textContent || "").toLowerCase();
+    if (
+      txt.includes("guardar sesión") ||
+      txt.includes("guardar sesion") ||
+      txt.includes("nueva sesión de lectura") ||
+      txt.includes("nueva sesion de lectura") ||
+      txt.includes("sesión de lectura") ||
+      txt.includes("sesion de lectura")
+    ) {
+      setTimeout(refrescarModalYConteo, 250);
+    }
+  }, true);
+
+  window.addEventListener("lpt:obra-cambiada", (ev) => {
+    if (ev && ev.detail) escribirSesionActivaRTDB(ev.detail);
+  });
+})();
 /* ============================================================================
    PARCHE RECEPTOR — RECONSTRUIR SESIONES DESDE lptSesionLecturaPersistente
    ============================================================================ */
