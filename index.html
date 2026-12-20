@@ -16082,6 +16082,10 @@ const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() :
   }
 
   function detectWorkTitle() {
+    try {
+  const ruleta = JSON.parse(localStorage.getItem("lpt_ruleta_obra_activa_v1") || "null");
+  if (ruleta && ruleta.titulo) return String(ruleta.titulo).trim();
+} catch (_) {}
     const bodyText = document.body ? document.body.innerText || "" : "";
     const linked = bodyText.match(/Obra vinculada:\s*([^\n]+)/i);
     if (linked && linked[1] && !/sin seleccionar/i.test(linked[1])) {
@@ -16117,7 +16121,15 @@ const works = [...new Set(list.map((s) => (s && s.work ? String(s.work).trim() :
         map.set(norm(title), { title, label: author ? `${title} — ${author}` : title });
       }
     });
-
+try {
+    const hist = JSON.parse(localStorage.getItem("lpt_ruleta_historial_v1") || "[]");
+    if (Array.isArray(hist)) {
+      hist.forEach((t) => {
+        const title = String(t || "").trim();
+        if (title && !map.has(norm(title))) map.set(norm(title), { title, label: title });
+      });
+    }
+  } catch (_) {}
     readSessions().forEach((s) => {
       const title = String(s.work || "").trim();
       if (title && !map.has(norm(title))) {
