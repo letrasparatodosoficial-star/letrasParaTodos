@@ -23463,5 +23463,93 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   setInterval(tick, 1200);
 })();
 </script>
+  <script>
+(function () {
+  if (window.__lptSoloRuletaASesion) return;
+  window.__lptSoloRuletaASesion = true;
+
+  const KEY_RULETA = 'lpt_ruleta_obra_activa_v1';
+  const KEY_HIST_RULETA = 'lpt_ruleta_historial_v1';
+
+  const readJSON = (k, fb) => {
+    try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fb; } catch (_) { return fb; }
+  };
+  const writeJSON = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+  };
+
+  function guardarObraRuleta(titulo) {
+    const clean = String(titulo || '').trim();
+    if (!clean || clean.length < 3) return;
+    const payload = { titulo: clean, source: 'ruleta', updatedAt: new Date().toISOString() };
+    writeJSON(KEY_RULETA, payload);
+
+    const hist = readJSON(KEY_HIST_RULETA, []);
+    const nextHist = [clean, ...(Array.isArray(hist) ? hist.filter(x => x !== clean) : [])].slice(0, 25);
+    writeJSON(KEY_HIST_RULETA, nextHist);
+
+    window.dispatchEvent(new CustomEvent('lpt:ruleta-obra-elegida', { detail: payload }));
+    aplicarObraRuletaAlModal(clean, true);
+  }
+
+  function aplicarObraRuletaAlModal(tituloOverride, force) {
+    const actual = tituloOverride || readJSON(KEY_RULETA, null)?.titulo || '';
+    if (!actual) return;
+
+    const input = document.getElementById('lpt-ses-book');
+    if (!input) return;
+
+    const listId = input.getAttribute('list') || 'lpt-ruleta-obras-datalist';
+    let dl = document.getElementById(listId);
+    if (!dl) {
+      dl = document.createElement('datalist');
+      dl.id = listId;
+      input.setAttribute('list', listId);
+      input.parentElement?.appendChild(dl);
+    }
+
+    const hist = readJSON(KEY_HIST_RULETA, []);
+    const obras = Array.from(new Set([actual, ...(Array.isArray(hist) ? hist : [])]));
+    dl.innerHTML = '';
+    obras.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t;
+      dl.appendChild(opt);
+    });
+
+    if (force || document.activeElement !== input) {
+      input.value = actual;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  // Captura selecciones hechas dentro de la Ruleta Literaria (no de Actividad Reciente)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, [role="button"]');
+    if (!btn) return;
+    const label = (btn.textContent || '').trim();
+    const container = btn.closest('[class*="ruleta" i], [id*="ruleta" i], [data-module*="ruleta" i]');
+
+    if (container && /enviar|pasar|usar|seleccionar|elegir|bitácora|sesión|confirmar/i.test(label)) {
+      const candidate =
+        container.querySelector('[class*="resultado" i], [class*="ganador" i], [class*="obra" i], h2, h3, strong')
+          ?.textContent?.trim() || '';
+      if (candidate) guardarObraRuleta(candidate);
+    }
+
+    if (/nueva sesión de lectura|sincronizar con obra activa|lectura por sesión/i.test(label)) {
+      setTimeout(() => aplicarObraRuletaAlModal(null, true), 120);
+    }
+  }, true);
+
+  window.addEventListener('lpt:ruleta-obra-elegida', (ev) => {
+    if (ev?.detail?.titulo) aplicarObraRuletaAlModal(ev.detail.titulo, true);
+  });
+
+  new MutationObserver(() => aplicarObraRuletaAlModal(null, false))
+    .observe(document.body, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
