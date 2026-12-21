@@ -15494,7 +15494,7 @@ document.body.appendChild(modal);
   ensureFloatingSeedButton();
   setInterval(updateFloatingSeedButton, 1200);
 })();
-<script>
+
 (function () {
   const STORAGE_KEY = "lpt_semillas_palabras_module_v1";
   const MODULE_KEY = "semillas_de_palabras_taller";
@@ -23818,6 +23818,239 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       setTimeout(() => guardarYContabilizarSesion(modal), 120);
     }
   }, true);
+})();
+</script>
+  <script id="lpt-fix-sesion-fab-unico">
+(() => {
+  if (window.__lptFixSesionFabUnico) return;
+  window.__lptFixSesionFabUnico = true;
+
+  const SES_KEY = "lpt_lectura_sesiones_v1";
+  const ACTIVE_KEY = "lpt_obra_activa_v1";
+  const SAVING_LOCK_MS = 900;
+  let lastSaveTs = 0;
+
+  const norm = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const isJunkBook = (v) => {
+    const t = String(v || "").trim();
+    if (!t || t.length < 2) return true;
+    return /^(carta|--\s*seleccionar|seleccionar|sin seleccionar|todas|autor\/a:)/i.test(t);
+  };
+
+  function getBackdrop() {
+    return document.getElementById("lpt-ses-backdrop");
+  }
+
+  function ensureDialogVisible() {
+    const backdrop = getBackdrop();
+    if (!backdrop) return;
+    const dialog = backdrop.querySelector("#lpt-ses-dialog, [role='dialog']") || backdrop.firstElementChild;
+    if (dialog) {
+      dialog.style.removeProperty("display");
+      dialog.style.removeProperty("visibility");
+      dialog.style.opacity = "1";
+    }
+  }
+
+  function closeBackdropClean() {
+    const backdrop = getBackdrop();
+    if (!backdrop) return;
+    backdrop.classList.remove("open", "active", "show", "is-open");
+    backdrop.setAttribute("aria-hidden", "true");
+    backdrop.style.display = "none";
+  }
+
+  function openBackdropClean() {
+    const backdrop = getBackdrop();
+    if (!backdrop) return;
+    backdrop.classList.remove("hidden");
+    backdrop.setAttribute("aria-hidden", "false");
+    backdrop.style.display = "flex";
+    ensureDialogVisible();
+  }
+
+  function readBridgeBook() {
+    try {
+      const m = window.__lptObraActivaPuente;
+      if (m && typeof m === "object" && !isJunkBook(m.titulo || m.title)) {
+        return String(m.titulo || m.title).trim();
+      }
+    } catch (_) {}
+    for (const k of ["lpt_obra_activa_puente_v1", "lpt_sesion_activa_v1"]) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const d = JSON.parse(raw);
+        const t = d && (d.titulo || d.title);
+        if (!isJunkBook(t)) return String(t).trim();
+      } catch (_) {}
+    }
+    return "";
+  }
+
+  function readSessions() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SES_KEY) || "[]");
+      return Array.isArray(arr) ? arr.filter(Boolean) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeSessions(arr) {
+    localStorage.setItem(SES_KEY, JSON.stringify(arr));
+  }
+
+  function syncFirebaseSession(entry, total) {
+    try {
+      if (!window.firebase || typeof window.firebase.auth !== "function" || typeof window.firebase.database !== "function") return;
+      const user = window.firebase.auth().currentUser;
+      if (!user || !user.uid) return;
+      const db = window.firebase.database();
+      db.ref(`users/${user.uid}/lecturaSesiones/${entry.id}`).set(entry).catch(() => {});
+      db.ref(`users/${user.uid}/sesionActiva`).update({
+        titulo: entry.obra,
+        ultimaSesionId: entry.id,
+        totalSesiones: total,
+        updatedAt: entry.updatedAt
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function refreshFabBadge(bookTitle) {
+    const badge = document.getElementById("lpt-ses-fab-badge");
+    if (!badge) return;
+    const sessions = readSessions();
+    const key = norm(bookTitle);
+    const count = key ? sessions.filter((s) => norm(s.obra) === key).length : sessions.length;
+    badge.textContent = `${count} ses.`;
+  }
+
+  function cleanBookDatalist(backdrop) {
+    if (!backdrop) return;
+    const books = new Set();
+    const bridge = readBridgeBook();
+    if (bridge) books.add(bridge);
+    readSessions().forEach((s) => {
+      if (s && !isJunkBook(s.obra)) books.add(String(s.obra).trim());
+    });
+    backdrop.querySelectorAll("datalist option, select option").forEach((opt) => {
+      const val = (opt.value || opt.textContent || "").trim();
+      if (!isJunkBook(val)) books.add(val);
+    });
+    const dl = backdrop.querySelector("datalist");
+    if (dl) {
+      dl.innerHTML = Array.from(books)
+        .map((b) => `<option value="${b.replace(/"/g, "&quot;")}"></option>`)
+        .join("");
+    }
+  }
+
+  function syncBookInput(force = false) {
+    const backdrop = getBackdrop();
+    if (!backdrop) return;
+    cleanBookDatalist(backdrop);
+    const active = readBridgeBook() || localStorage.getItem(ACTIVE_KEY) || "";
+    const input = backdrop.querySelector('input[list], input[id*="obra" i], input[placeholder*="obra" i]');
+    if (input && active && (force || !input.value.trim() || isJunkBook(input.value))) {
+      input.value = active;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (active) localStorage.setItem(ACTIVE_KEY, active);
+    refreshFabBadge(input && input.value ? input.value : active);
+  }
+
+  function handleSaveOnce(backdrop) {
+    const now = Date.now();
+    if (now - lastSaveTs < SAVING_LOCK_MS) return;
+    lastSaveTs = now;
+
+    const input = backdrop.querySelector('input[list], input[id*="obra" i], input[placeholder*="obra" i]');
+    const obra = ((input && input.value) || readBridgeBook() || "").trim();
+    if (!obra) return;
+
+    const fechaEl = backdrop.querySelector('input[type="date"]');
+    const numEl = backdrop.querySelector('input[type="number"], input[id*="sesion" i]');
+    const fecha = (fechaEl && fechaEl.value) || new Date().toISOString().slice(0, 10);
+    const numero = (numEl && numEl.value) || String(readSessions().length + 1);
+
+    const list = readSessions();
+    const signature = `${norm(obra)}|${fecha}|${String(numero).trim()}`;
+    const alreadyExists = list.some(
+      (s) => `${norm(s.obra)}|${s.fecha || ""}|${String(s.numero || "").trim()}` === signature && (Date.now() - (s._ts || 0) < 4000)
+    );
+    if (alreadyExists) {
+      refreshFabBadge(obra);
+      return;
+    }
+
+    const entry = {
+      id: "ses_" + now,
+      _ts: now,
+      obra,
+      numero,
+      fecha,
+      updatedAt: new Date().toISOString()
+    };
+    list.unshift(entry);
+    writeSessions(list);
+    syncFirebaseSession(entry, list.length);
+    refreshFabBadge(obra);
+  }
+
+  document.addEventListener("click", (ev) => {
+    const target = ev.target && ev.target.closest ? ev.target : null;
+    if (!target) return;
+
+    const fab = target.closest("#lpt-ses-fab");
+    if (fab) {
+      setTimeout(() => {
+        openBackdropClean();
+        syncBookInput(true);
+      }, 40);
+      return;
+    }
+
+    const closeBtn = target.closest("#lpt-ses-close, [data-close-ses]");
+    if (closeBtn) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      closeBackdropClean();
+      return;
+    }
+
+    const btn = target.closest("button");
+    if (!btn) return;
+    const backdrop = btn.closest("#lpt-ses-backdrop");
+    if (!backdrop) return;
+    const txt = norm(btn.textContent);
+
+    if (txt.includes("sincronizar con obra activa")) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      openBackdropClean();
+      syncBookInput(true);
+    } else if (txt.includes("guardar sesion")) {
+      ev.stopImmediatePropagation();
+      setTimeout(() => {
+        handleSaveOnce(backdrop);
+        openBackdropClean();
+      }, 60);
+    }
+  }, true);
+
+  // Limpia cualquier backdrop huérfano al cargar o refrescar
+  document.addEventListener("DOMContentLoaded", () => {
+    closeBackdropClean();
+    syncBookInput(false);
+  });
 })();
 </script>
 </body>
