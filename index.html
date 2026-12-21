@@ -20653,64 +20653,108 @@ document.body.appendChild(modal);
     localStorage.setItem(GLOSSARY_KEY, JSON.stringify(list));
   }
 
-  // Recolecta obras conocidas desde storage y del texto visible de la bitácora sin tocar variables internas
-  function collectBooks() {
-    const found = new Set();
-    const savedActive = localStorage.getItem(ACTIVE_BOOK_KEY);
-    if (savedActive && savedActive.trim()) found.add(savedActive.trim());
+  // Recolecta obras conocidas desde puente/ruleta, storage y texto visible de la bitácora
+function collectBooks() {
+  const found = new Set();
+  const norm = (v) => String(v || '').trim();
+  const addIfValid = (val) => {
+    const clean = norm(val);
+    if (!clean) return;
+    if (/^(sin seleccionar|seleccionar|todas)$/i.test(clean)) return;
+    found.add(clean);
+  };
 
-    getSessions().forEach(s => {
-      if (s.obra && s.obra.trim()) found.add(s.obra.trim());
-    });
+  // 1) Puente en memoria y localStorage (ruleta / obra activa)
+  try {
+    const mem = window.__lptObraActivaPuente;
+    if (mem && typeof mem === 'object') addIfValid(mem.titulo || mem.title);
+  } catch (_) {}
 
-    // Busca patrones de "Obra: ..." en el DOM
-    const bodyText = document.body ? document.body.innerText : '';
-    const matches = bodyText.matchAll(/Obra:\s*([^\n\r]+)/gi);
-    for (const m of matches) {
-      const clean = m[1].split('Autor/a:')[0].trim();
-      if (clean && clean.toLowerCase() !== 'sin seleccionar') found.add(clean);
-    }
-
-    // Revisa selectores si existieran
-    document.querySelectorAll('select').forEach(sel => {
-      const idOrName = (sel.id + ' ' + sel.name).toLowerCase();
-      if (idOrName.includes('obra') || idOrName.includes('libro')) {
-        Array.from(sel.options).forEach(opt => {
-          const t = (opt.text || '').trim();
-          if (t && !/seleccionar|todas/i.test(t)) found.add(t);
-        });
+  for (const k of ['lpt_obra_activa_puente_v1', 'lpt_sesion_activa_v1', ACTIVE_BOOK_KEY]) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      if (raw.trim().startsWith('{')) {
+        const parsed = JSON.parse(raw);
+        addIfValid(parsed && (parsed.titulo || parsed.title));
+      } else {
+        addIfValid(raw);
       }
-    });
-
-    return Array.from(found);
+    } catch (_) {}
   }
 
-  function refreshDatalistAndFab() {
-    const books = collectBooks();
-    bookDatalist.innerHTML = books.map(b => `<option value="${escapeHtml(b)}"></option>`).join('');
+  // 2) Obras presentes en sesiones registradas
+  getSessions().forEach((s) => addIfValid(s && s.obra));
 
-    const currentBook = (bookInput.value || localStorage.getItem(ACTIVE_BOOK_KEY) || '').trim();
-    const sessions = getSessions();
-    const related = currentBook
-      ? sessions.filter(s => (s.obra || '').toLowerCase() === currentBook.toLowerCase())
-      : sessions;
-
-   fabTitle.textContent = 'Sesión de lectura';
-    fabBadge.textContent = `${related.length} ses.`;
+  // 3) Patrones "Obra: ..." en el DOM
+  const bodyText = document.body ? document.body.innerText : '';
+  const matches = bodyText.matchAll(/Obra:\s*([^\n\r]+)/gi);
+  for (const m of matches) {
+    const clean = (m[1] || '').split('Autor/a:')[0].trim();
+    addIfValid(clean);
   }
 
-  function syncWithActiveBook() {
-    const books = collectBooks();
-    const active = localStorage.getItem(ACTIVE_BOOK_KEY) || books[0] || '';
-    if (active) {
-      bookInput.value = active;
-      localStorage.setItem(ACTIVE_BOOK_KEY, active);
-      statusEl.textContent = `Sincronizado con: ${active}`;
-    } else {
-      statusEl.textContent = 'No se detectó una obra activa; puedes escribir o elegir una en el campo Obra.';
+  // 4) Selectores existentes
+  document.querySelectorAll('select').forEach((sel) => {
+    const idOrName = (sel.id + ' ' + sel.name).toLowerCase();
+    if (idOrName.includes('obra') || idOrName.includes('libro')) {
+      Array.from(sel.options).forEach((opt) => addIfValid(opt.text));
     }
-    refreshDatalistAndFab();
+  });
+
+  return Array.from(found);
+}
+
+function normalizeBookKey(v) {
+  return String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function getBridgeActiveBook() {
+  try {
+    const mem = window.__lptObraActivaPuente;
+    if (mem && typeof mem === 'object' && mem.titulo) return String(mem.titulo).trim();
+  } catch (_) {}
+  for (const k of ['lpt_obra_activa_puente_v1', 'lpt_sesion_activa_v1']) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.titulo) return String(parsed.titulo).trim();
+    } catch (_) {}
   }
+  return '';
+}
+
+function refreshDatalistAndFab() {
+  const books = collectBooks();
+  bookDatalist.innerHTML = books.map((b) => `<option value="${escapeHtml(b)}"></option>`).join('');
+  const currentBook = (bookInput.value || getBridgeActiveBook() || localStorage.getItem(ACTIVE_BOOK_KEY) || '').trim();
+  const currentKey = normalizeBookKey(currentBook);
+  const sessions = getSessions();
+  const related = currentKey
+    ? sessions.filter((s) => normalizeBookKey(s && s.obra) === currentKey)
+    : sessions;
+  fabTitle.textContent = 'Sesión de lectura';
+  fabBadge.textContent = `${related.length} ses.`;
+}
+
+function syncWithActiveBook() {
+  const books = collectBooks();
+  const active = getBridgeActiveBook() || localStorage.getItem(ACTIVE_BOOK_KEY) || books[0] || '';
+  if (active) {
+    bookInput.value = active;
+    localStorage.setItem(ACTIVE_BOOK_KEY, active);
+    statusEl.textContent = `Sincronizado con: ${active}`;
+  } else {
+    statusEl.textContent = 'No se detectó una obra activa; puedes escribir o elegir una en el campo Obra.';
+  }
+  refreshDatalistAndFab();
+}
 
   function parseVocabAndSyncGlossary(rawVocab, obra) {
     const lines = rawVocab.split(/\n+/).map(l => l.trim()).filter(Boolean);
