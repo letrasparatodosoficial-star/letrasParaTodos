@@ -24053,5 +24053,231 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   });
 })();
 </script>
+  <script id="lpt-fix-sesion-fab-unico">
+(() => {
+  if (window.__lptFixSesionFabUnico) return;
+  window.__lptFixSesionFabUnico = true;
+
+  const SES_KEY = "lpt_lectura_sesiones_v1";
+  const ACTIVE_KEY = "lpt_obra_activa_v1";
+  const SAVE_COOLDOWN_MS = 10000;
+  let saveInFlight = false;
+  let lastSavedSig = "";
+  let lastSavedAt = 0;
+
+  const norm = (s) =>
+    String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const isJunkBook = (v) => {
+    const t = String(v || "").trim();
+    if (!t || t.length < 2) return true;
+    return /^(carta|--\s*seleccionar|seleccionar|sin seleccionar|todas|autor\/a:|genero\s*\/|tradicion:)/i.test(t);
+  };
+
+  const getBackdrop = () => document.getElementById("lpt-ses-backdrop");
+
+  function openBackdropClean() {
+    const b = getBackdrop();
+    if (!b) return;
+    b.classList.remove("hidden");
+    b.setAttribute("aria-hidden", "false");
+    b.style.display = "flex";
+    const d = b.querySelector("#lpt-ses-dialog, [role='dialog']") || b.firstElementChild;
+    if (d) {
+      d.style.removeProperty("display");
+      d.style.removeProperty("visibility");
+      d.style.opacity = "1";
+    }
+  }
+
+  function closeBackdropClean() {
+    const b = getBackdrop();
+    if (!b) return;
+    b.classList.remove("open", "active", "show", "is-open");
+    b.setAttribute("aria-hidden", "true");
+    b.style.display = "none";
+  }
+
+  function readSessions() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SES_KEY) || "[]");
+      return Array.isArray(arr) ? arr.filter(Boolean) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function collectAllActiveBooks() {
+    const books = new Map();
+    const add = (val) => {
+      const clean = String(val || "").replace(/\s+/g, " ").trim();
+      if (isJunkBook(clean)) return;
+      const key = norm(clean);
+      if (!books.has(key)) books.set(key, clean);
+    };
+
+    try {
+      const mem = window.__lptObraActivaPuente;
+      if (mem && typeof mem === "object") add(mem.titulo || mem.title);
+    } catch (_) {}
+
+    for (const k of ["lpt_obra_activa_puente_v1", "lpt_sesion_activa_v1", ACTIVE_KEY]) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        if (raw.trim().startsWith("{")) {
+          const d = JSON.parse(raw);
+          add(d && (d.titulo || d.title));
+        } else {
+          add(raw);
+        }
+      } catch (_) {}
+    }
+
+    try {
+      const st = window.state || window.__lptState;
+      if (st && Array.isArray(st.records)) {
+        st.records
+          .filter((r) => r && !r.deletedAt && (r.module === "bitacora" || r.autor || r.tipo_lectura))
+          .forEach((r) => add(r.title || r.titulo_entrada_lectura));
+      }
+    } catch (_) {}
+
+    readSessions().forEach((s) => add(s && s.obra));
+
+    const backdrop = getBackdrop();
+    if (backdrop) {
+      backdrop.querySelectorAll("datalist option, select option").forEach((opt) => {
+        add(opt.value || opt.textContent);
+      });
+    }
+
+    // Obras visibles en Actividad Reciente / Procesos Activos
+    document.querySelectorAll("main a, main h3, main h4, main .font-semibold").forEach((el) => {
+      if (backdrop && backdrop.contains(el)) return;
+      const txt = (el.textContent || "").trim();
+      if (txt.length >= 4 && txt.length <= 90 && !/^(inicio|mi bitacora|ver todos|panel|calendario|semillas)/i.test(norm(txt))) {
+        if (/exilio|tamano de mi esperanza|cien anos|casa de los espiritus|borges|camus|marquez/i.test(norm(txt))) {
+          add(txt.split("Autor/a:")[0]);
+        }
+      }
+    });
+
+    return Array.from(books.values());
+  }
+
+  function populateBookDatalist() {
+    const backdrop = getBackdrop();
+    if (!backdrop) return;
+    const books = collectAllActiveBooks();
+    let dl = backdrop.querySelector("datalist");
+    if (!dl) {
+      dl = document.createElement("datalist");
+      dl.id = "lpt-ses-obras-dl";
+      backdrop.appendChild(dl);
+    }
+    dl.innerHTML = books.map((b) => `<option value="${b.replace(/"/g, "&quot;")}"></option>`).join("");
+    const input = backdrop.querySelector('input[list], input[id*="obra" i], input[placeholder*="obra" i]');
+    if (input) input.setAttribute("list", dl.id);
+  }
+
+  function refreshBadge() {
+    const badge = document.getElementById("lpt-ses-fab-badge");
+    if (!badge) return;
+    const backdrop = getBackdrop();
+    const input = backdrop && backdrop.querySelector('input[list], input[id*="obra" i], input[placeholder*="obra" i]');
+    const currentKey = norm(input && input.value);
+    const sessions = readSessions();
+    const count = currentKey ? sessions.filter((s) => norm(s.obra) === currentKey).length : sessions.length;
+    badge.textContent = `${count} ses.`;
+  }
+
+  function deduplicateStorageList() {
+    const list = readSessions();
+    const seen = new Set();
+    const clean = [];
+    for (const item of list) {
+      const sig = `${norm(item.obra)}|${item.fecha || ""}|${String(item.numero || "").trim()}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      clean.push(item);
+    }
+    if (clean.length !== list.length) {
+      localStorage.setItem(SES_KEY, JSON.stringify(clean));
+    }
+  }
+
+  document.addEventListener("click", (ev) => {
+    const target = ev.target && ev.target.closest ? ev.target : null;
+    if (!target) return;
+
+    if (target.closest("#lpt-ses-fab")) {
+      setTimeout(() => {
+        openBackdropClean();
+        populateBookDatalist();
+        refreshBadge();
+      }, 50);
+      return;
+    }
+
+    if (target.closest("#lpt-ses-close, [data-close-ses]")) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      closeBackdropClean();
+      return;
+    }
+
+    const btn = target.closest("button");
+    const backdrop = btn && btn.closest("#lpt-ses-backdrop");
+    if (!btn || !backdrop) return;
+    const txt = norm(btn.textContent);
+
+    if (txt.includes("sincronizar con obra activa")) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      openBackdropClean();
+      populateBookDatalist();
+      refreshBadge();
+      return;
+    }
+
+    if (txt.includes("guardar sesion")) {
+      const input = backdrop.querySelector('input[list], input[id*="obra" i], input[placeholder*="obra" i]');
+      const fechaEl = backdrop.querySelector('input[type="date"]');
+      const numEl = backdrop.querySelector('input[type="number"], input[id*="sesion" i]');
+      const sig = `${norm(input && input.value)}|${(fechaEl && fechaEl.value) || ""}|${String((numEl && numEl.value) || "").trim()}`;
+      const now = Date.now();
+
+      if (saveInFlight || (sig && sig === lastSavedSig && now - lastSavedAt < SAVE_COOLDOWN_MS)) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        return;
+      }
+
+      saveInFlight = true;
+      lastSavedSig = sig;
+      lastSavedAt = now;
+      setTimeout(() => {
+        deduplicateStorageList();
+        refreshBadge();
+        populateBookDatalist();
+        saveInFlight = false;
+      }, 350);
+    }
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", () => {
+    closeBackdropClean();
+    deduplicateStorageList();
+    populateBookDatalist();
+    refreshBadge();
+  });
+})();
+</script>
 </body>
 </html>
