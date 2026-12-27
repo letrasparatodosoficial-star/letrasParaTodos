@@ -24925,174 +24925,17 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   updateBadges(saveLocalOnly(readLocal()));
 })();
 </script>
-  <script id="lpt-safe-merge-helper">
-  // Parche seguro para evitar que un registro vacío/undefined rompa renumberAndMerge
-  function safeMergeRecords(items = []) {
-    const validItems = Array.isArray(items)
-      ? items.filter((item) => item && typeof item === "object")
-      : [];
-
-    return validItems
-      .map((item, idx) => ({
-        ...item,
-        updatedAt: item.updatedAt ?? Date.now(),
-        order: item.order ?? idx + 1,
-      }))
-      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-  }
-</script>
-  <script id="lpt-fix-obras-y-merge">
+  <script id="lpt-sessions-unified-safe">
 (function () {
-  const STORAGE_KEY = "lpt_reading_sessions_v1";
-  const MODAL_SELECTOR = '[role="dialog"], .modal, #lpt-clean-session-modal, [id*="sesion" i], [id*="session" i]';
+  if (window.__LPT_SESSIONS_UNIFIED_LOADED__) return;
+  window.__LPT_SESSIONS_UNIFIED_LOADED__ = true;
 
-  function cleanWorkTitle(raw) {
-    let t = String(raw || "").trim();
-    if (!t) return "";
-    // Corta metadatos pegados en el autocompletado de Mi Bitácora
-    t = t.split(/\bAutor\/a\s*:|\bGénero\s*\/|\bTradición\s*:|\bObra seleccionada\s*:/i)[0];
-    t = t.replace(/\s+/g, " ").trim();
-    return t;
-  }
-
-  function normWorkKey(raw) {
-    return cleanWorkTitle(raw)
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  // Blindaje de renumberAndMerge si existe en el ámbito global
-  if (typeof window.renumberAndMerge === "function") {
-    const origMerge = window.renumberAndMerge;
-    window.renumberAndMerge = function (lists) {
-      const safeLists = (Array.isArray(lists) ? lists : [lists]).map((grp) =>
-        (Array.isArray(grp) ? grp : [])
-          .filter((item) => item && typeof item === "object")
-          .map((item) => ({
-            ...item,
-            title: cleanWorkTitle(item.title || item.obra || ""),
-            createdAt: item.createdAt || item.date || new Date().toISOString(),
-            updatedAt: item.updatedAt || item.createdAt || new Date().toISOString()
-          }))
-      );
-      return origMerge(safeLists);
-    };
-  }
-
-  function collectActiveWorks() {
-    const map = new Map();
-    const add = (val) => {
-      const clean = cleanWorkTitle(val);
-      const key = normWorkKey(clean);
-      if (!clean || !key) return;
-      // Prefiere la versión con edición/paréntesis si ya existía una más corta
-      const prev = map.get(key);
-      if (!prev || clean.length > prev.length) map.set(key, clean);
-    };
-
-    try {
-      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
-      recs.forEach((r) => {
-        if (!r || r.deleted || r.archived) return;
-        add(r.title || r.obra || r.workTitle);
-      });
-    } catch (_) {}
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const sessions = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(sessions)) {
-        sessions.forEach((s) => add(s?.title || s?.obra));
-      }
-    } catch (_) {}
-
-    // También recoge opciones ya presentes en datalists o selects del DOM
-    document.querySelectorAll("datalist option, select option").forEach((opt) => {
-      add(opt.value || opt.textContent);
-    });
-
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "es"));
-  }
-
-  function findTitleInput(container) {
-    const inputs = Array.from(container.querySelectorAll('input[type="text"], input:not([type])'));
-    return (
-      inputs.find((el) => /obra|título|titulo/i.test(el.placeholder || el.name || el.id || el.getAttribute("aria-label") || "")) ||
-      inputs[0] ||
-      null
-    );
-  }
-
-  function ensureWorkSelector(container) {
-    const titleInput = findTitleInput(container);
-    if (!titleInput) return;
-
-    let select = container.querySelector("#lpt-obras-activas-select");
-    if (!select) {
-      select = document.createElement("select");
-      select.id = "lpt-obras-activas-select";
-      select.style.cssText =
-        "width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid #dcd2c2;background:#fffdf9;color:#2b2d2f;font-size:.9rem;";
-      titleInput.parentNode.insertBefore(select, titleInput);
-
-      select.addEventListener("change", () => {
-        if (!select.value) return;
-        titleInput.value = select.value;
-        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-        titleInput.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-
-      titleInput.addEventListener("blur", () => {
-        const cleaned = cleanWorkTitle(titleInput.value);
-        if (cleaned && cleaned !== titleInput.value) {
-          titleInput.value = cleaned;
-          titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      });
-    }
-
-    const works = collectActiveWorks();
-    const currentClean = cleanWorkTitle(titleInput.value);
-    const currentKey = normWorkKey(currentClean);
-
-    select.innerHTML =
-      `<option value="">— Elegir obra activa de Mi Bitácora (${works.length}) —</option>` +
-      works.map((w) => `<option value="${w.replace(/"/g, "&quot;")}">${w}</option>`).join("");
-
-    const matched = works.find((w) => normWorkKey(w) === currentKey);
-    if (matched) {
-      select.value = matched;
-      if (titleInput.value !== matched) titleInput.value = matched;
-    }
-  }
-
-  const observer = new MutationObserver(() => {
-    document.querySelectorAll(MODAL_SELECTOR).forEach((box) => {
-      if (box.offsetParent !== null || box.classList.contains("open")) {
-        ensureWorkSelector(box);
-      }
-    });
-  });
-
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
-})();
-</script>
-  <script id="lpt-sync-sessions-bridge">
-(function () {
   const STORAGE_KEY = "lpt_reading_sessions_v1";
   const MIRROR_PATH = "bitacora/readingSessions";
-  const DEBOUNCE_MS = 500;
-
-  let syncTimer = null;
-  let lastPushHash = "";
-  let currentUid = null;
-  let attachedUid = null;
-  let applyingRemote = false;
+  const DEBOUNCE_MS = 600;
 
   const nowISO = () => new Date().toISOString();
+  const todayISO = () => nowISO().slice(0, 10);
 
   function cleanTitle(raw) {
     return String(raw || "")
@@ -25113,7 +24956,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x === "object") : [];
     } catch (_) {
       return [];
     }
@@ -25126,7 +24969,7 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     const date = String(item?.date || createdAt).slice(0, 10);
     const id = String(item?.id || `ses-${normKey(title) || "obra"}-${date}-${idx}`);
     return {
-      ...(item && typeof item === "object" ? item : {}),
+      ...item,
       id,
       title,
       date,
@@ -25135,14 +24978,15 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     };
   }
 
-  function mergeAndNumber(localList, remoteList) {
-    const map = new Map();
-    const all = [
-      ...(Array.isArray(remoteList) ? remoteList : []),
-      ...(Array.isArray(localList) ? localList : [])
-    ];
+  function mergeAndNumber(listsOrLocal, remoteList) {
+    const groups = Array.isArray(remoteList)
+      ? [listsOrLocal, remoteList]
+      : Array.isArray(listsOrLocal)
+        ? listsOrLocal
+        : [listsOrLocal];
 
-    all.forEach((raw, idx) => {
+    const map = new Map();
+    groups.flat().forEach((raw, idx) => {
       if (!raw || typeof raw !== "object") return;
       const norm = normalizeSession(raw, idx);
       const prev = map.get(norm.id);
@@ -25160,12 +25004,91 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
       .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
       .map((s) => {
         const k = normKey(s.title) || "sin-obra";
-        const n = (counters.get(k) || 0) + 1;
-        counters.set(k, n);
-        return { ...s, sessionNumber: n };
+        const nextNum = (counters.get(k) || 0) + 1;
+        counters.set(k, nextNum);
+        return { ...s, sessionNumber: nextNum };
       });
   }
 
+  // Expuesto para compatibilidad con llamadas previas
+  window.safeMergeRecords = function safeMergeRecords(items = []) {
+    return mergeAndNumber([items]).map((item, idx) => ({
+      ...item,
+      order: item.order ?? idx + 1
+    }));
+  };
+
+  // --- 1. Obras activas desde Mi Bitácora (sin duplicar ni pegar metadatos) ---
+  function collectActiveWorks() {
+    const map = new Map();
+    const add = (val) => {
+      const clean = cleanTitle(val);
+      const key = normKey(clean);
+      if (!clean || !key) return;
+      const prev = map.get(key);
+      if (!prev || clean.length > prev.length) map.set(key, clean);
+    };
+
+    try {
+      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
+      recs.forEach((r) => {
+        if (!r || r.deleted || r.archived) return;
+        add(r.title || r.obra || r.workTitle);
+      });
+    } catch (_) {}
+
+    readLocal().forEach((s) => add(s.title || s.obra));
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "es"));
+  }
+
+  function nextNumberForWork(title, list = readLocal()) {
+    const k = normKey(title);
+    if (!k) return 1;
+    return list.filter((s) => normKey(s.title) === k).length + 1;
+  }
+
+  function syncModalWorksAndNumber(container) {
+    const inputs = Array.from(container.querySelectorAll('input[type="text"], input:not([type])'));
+    const titleInput =
+      inputs.find((el) => /obra|título|titulo/i.test(el.placeholder || el.name || el.id || "")) ||
+      inputs[0];
+    if (!titleInput) return;
+
+    let select = container.querySelector("#lpt-obras-activas-select");
+    if (!select) {
+      select = document.createElement("select");
+      select.id = "lpt-obras-activas-select";
+      select.style.cssText =
+        "width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid #dcd2c2;background:#fffdf9;color:#2b2d2f;font-size:.9rem;";
+      titleInput.parentNode.insertBefore(select, titleInput);
+
+      select.addEventListener("change", () => {
+        if (!select.value) return;
+        titleInput.value = select.value;
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+        titleInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+        const numInput = container.querySelector('#lpt-s-num, input[type="number"]');
+        if (numInput) numInput.value = String(nextNumberForWork(select.value));
+      });
+    }
+
+    const works = collectActiveWorks();
+    const currentClean = cleanTitle(titleInput.value);
+    const currentKey = normKey(currentClean);
+
+    select.innerHTML =
+      `<option value="">— Elegir obra activa de Mi Bitácora (${works.length}) —</option>` +
+      works.map((w) => `<option value="${w.replace(/"/g, "&quot;")}">${w}</option>`).join("");
+
+    const match = works.find((w) => normKey(w) === currentKey);
+    if (match) {
+      select.value = match;
+      if (titleInput.value !== match) titleInput.value = match;
+    }
+  }
+
+  // --- 2. Sincronización segura con Firebase (sin envolver localStorage.setItem) ---
   function getDb() {
     return (
       window.firebaseDb ||
@@ -25186,89 +25109,77 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     );
   }
 
+  let currentUid = null;
+  let attachedKey = null;
+  let lastPushHash = "";
+  let pushTimer = null;
+  let applyingRemote = false;
+
   function getUid() {
-    return (
-      currentUid ||
-      getAuth()?.currentUser?.uid ||
-      window.__LPT_UID__ ||
-      null
-    );
+    return currentUid || getAuth()?.currentUser?.uid || window.__LPT_UID__ || null;
   }
 
-  function writeLocalQuiet(list) {
+  function writeLocal(list) {
     applyingRemote = true;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
     } finally {
       setTimeout(() => {
         applyingRemote = false;
-      }, 80);
+      }, 100);
     }
   }
 
-  async function pushToCloud(list) {
+  async function pushToFirebase(list) {
     const db = getDb();
     if (!db || typeof db.ref !== "function") return;
-    const clean = mergeAndNumber(list, []);
+    const clean = mergeAndNumber([list]);
     const hash = JSON.stringify(clean);
     if (hash === lastPushHash) return;
     lastPushHash = hash;
 
     const uid = getUid();
-    const targets = [];
-    if (uid) targets.push(`usuarios/${uid}/bitacora/readingSessions`);
-    targets.push(MIRROR_PATH);
-
-    for (const path of targets) {
+    const paths = uid ? [`usuarios/${uid}/bitacora/readingSessions`, MIRROR_PATH] : [MIRROR_PATH];
+    for (const p of paths) {
       try {
-        await db.ref(path).set(clean);
+        await db.ref(p).set(clean);
       } catch (_) {}
     }
   }
 
   function schedulePush() {
     if (applyingRemote) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      pushToCloud(readLocal());
-    }, DEBOUNCE_MS);
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => pushToFirebase(readLocal()), DEBOUNCE_MS);
   }
 
-  // Envuelve localStorage.setItem para capturar guardados de sesiones sin tocar el modal
-  const rawSetItem = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = function (key, value) {
-    rawSetItem(key, value);
-    if (key === STORAGE_KEY) schedulePush();
-  };
-
-  function attachListeners() {
+  function attachFirebase() {
     const db = getDb();
     if (!db || typeof db.ref !== "function") return false;
     const uid = getUid();
     const key = uid || "__guest__";
-    if (attachedUid === key) return true;
-    attachedUid = key;
+    if (attachedKey === key) return true;
+    attachedKey = key;
 
     const paths = uid ? [`usuarios/${uid}/bitacora/readingSessions`, MIRROR_PATH] : [MIRROR_PATH];
-    paths.forEach((path) => {
-      db.ref(path).on("value", (snap) => {
+    paths.forEach((p) => {
+      db.ref(p).on("value", (snap) => {
         const val = snap && typeof snap.val === "function" ? snap.val() : null;
         if (!val) return;
-        const remoteArr = Array.isArray(val) ? val : Object.values(val);
-        const merged = mergeAndNumber(readLocal(), remoteArr);
+        const remote = Array.isArray(val) ? val : Object.values(val);
+        const merged = mergeAndNumber(readLocal(), remote);
         const mergedHash = JSON.stringify(merged);
         if (mergedHash !== JSON.stringify(readLocal())) {
-          writeLocalQuiet(merged);
+          writeLocal(merged);
         }
         lastPushHash = mergedHash;
       });
     });
 
-    // Sube lo que ya exista en local al enganchar
-    const initial = mergeAndNumber(readLocal(), []);
+    const initial = mergeAndNumber([readLocal()]);
     if (initial.length) {
-      writeLocalQuiet(initial);
-      pushToCloud(initial);
+      writeLocal(initial);
+      pushToFirebase(initial);
     }
     return true;
   }
@@ -25277,137 +25188,90 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   if (auth && typeof auth.onAuthStateChanged === "function") {
     auth.onAuthStateChanged((user) => {
       currentUid = user?.uid || null;
-      attachedUid = null;
-      attachListeners();
+      attachedKey = null;
+      attachFirebase();
     });
   }
 
-  let attempts = 0;
-  const poll = setInterval(() => {
-    attempts += 1;
-    if (attachListeners() || attempts >= 25) clearInterval(poll);
-  }, 800);
+  // --- 3. Numeración visible y colores de Editar / Eliminar (sin loops) ---
+  let rafId = null;
+  function paintUi() {
+    rafId = null;
+    const sessions = mergeAndNumber([readLocal()]);
 
-  // Expone disparador manual por si quieres forzar sync desde consola o botón
-  window.lptSyncReadingSessionsNow = () => pushToCloud(readLocal());
-})();
-</script>
-  <script id="lpt-mini-session-numbering">
-(function () {
-  const STORAGE_KEY = "lpt_reading_sessions_v1";
+    document
+      .querySelectorAll('[role="dialog"], .modal, #lpt-clean-session-modal, [id*="sesion" i]')
+      .forEach((root) => {
+        if (root.offsetParent === null && !root.classList.contains("open")) return;
+        syncModalWorksAndNumber(root);
 
-  function normWork(str) {
-    return String(str || "")
-      .split(/\bAutor\/a\s*:|\bGénero\s*\/|\bTradición\s*:|\bObra seleccionada\s*:/i)[0]
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/\s+/g, " ")
-      .trim();
-  }
+        root.querySelectorAll("button").forEach((btn) => {
+          const label = (btn.textContent || "").trim().toLowerCase();
+          if (label === "editar" || btn.hasAttribute("data-edit")) {
+            btn.style.setProperty("background-color", "#3b5e4c", "important");
+            btn.style.setProperty("border-color", "#2c4739", "important");
+            btn.style.setProperty("color", "#fffdf9", "important");
+          } else if (label === "eliminar" || btn.hasAttribute("data-del")) {
+            btn.style.setProperty("background-color", "#8c3b2b", "important");
+            btn.style.setProperty("border-color", "#6e2d20", "important");
+            btn.style.setProperty("color", "#fffdf9", "important");
+          }
+        });
+      });
 
-  function readSessions() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr.filter((x) => x && typeof x === "object") : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function applyNumbers() {
-    const sessions = readSessions();
-    const countersByWork = new Map();
     const cards = Array.from(document.querySelectorAll("div, article, li")).filter((el) => {
       const txt = (el.textContent || "").trim();
       return /Sesión N\.º/i.test(txt) && /Editar/i.test(txt) && /Eliminar/i.test(txt) && el.children.length <= 6;
     });
 
     cards.forEach((card, idx) => {
-      const firstLine = (card.textContent || "").trim();
-      const matchedSession = sessions[idx] || null;
-      const workKey = normWork(matchedSession?.title || matchedSession?.obra || firstLine);
-      const nextNum =
-        Number(matchedSession?.sessionNumber) ||
-        (countersByWork.get(workKey || `__idx_${idx}`) || 0) + 1;
-      countersByWork.set(workKey || `__idx_${idx}`, nextNum);
-
+      const num = sessions[idx]?.sessionNumber || idx + 1;
       const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
         if (/Sesión N\.º\s*·/i.test(node.nodeValue)) {
-          node.nodeValue = node.nodeValue.replace(/Sesión N\.º\s*·/i, `Sesión N.º ${nextNum} ·`);
+          node.nodeValue = node.nodeValue.replace(/Sesión N\.º\s*·/i, `Sesión N.º ${num} ·`);
           break;
         }
       }
     });
   }
 
-  const obs = new MutationObserver(() => applyNumbers());
-  obs.observe(document.body, { childList: true, subtree: true });
-  setTimeout(applyNumbers, 400);
-})();
-</script>
-  <style id="lpt-session-action-colors">
-  /* Editar: tono editorial terracota/dorado suave */
-  button[data-edit],
-  [class*="sesion" i] button:has-text("Editar"),
-  [id*="sesion" i] button,
-  [role="dialog"] button {
-    --lpt-edit-bg: #3b5e4c;
-    --lpt-edit-border: #2c4739;
-    --lpt-del-bg: #8c3b2b;
-    --lpt-del-border: #6e2d20;
+  function schedulePaint() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(paintUi);
   }
 
-  /* Coincidencia segura en tarjetas de sesión */
-  div:has(> button),
-  article:has(> button),
-  li:has(> button) {
-    --_ok: 1;
-  }
+  const obs = new MutationObserver(schedulePaint);
+  if (document.body) obs.observe(document.body, { childList: true, subtree: true });
 
-  [id*="sesion" i] button[data-edit],
-  [class*="sesion" i] button[data-edit],
-  [role="dialog"] button[data-edit],
-  #lpt-clean-session-modal button[data-edit] {
-    background-color: #3b5e4c !important;
-    border-color: #2c4739 !important;
-    color: #fffdf9 !important;
-  }
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) {
+      schedulePaint();
+      schedulePush();
+    }
+  });
 
-  [id*="sesion" i] button[data-del],
-  [class*="sesion" i] button[data-del],
-  [role="dialog"] button[data-del],
-  #lpt-clean-session-modal button[data-del] {
-    background-color: #8c3b2b !important;
-    border-color: #6e2d20 !important;
-    color: #fffdf9 !important;
-  }
-</style>
-<script id="lpt-session-action-colors-js">
-(function () {
-  function paintSessionButtons() {
-    const roots = document.querySelectorAll('[role="dialog"], [id*="sesion" i], [class*="sesion" i], #lpt-clean-session-modal');
-    roots.forEach((root) => {
-      root.querySelectorAll("button").forEach((btn) => {
-        const label = (btn.textContent || "").trim().toLowerCase();
-        if (label === "editar" || btn.hasAttribute("data-edit")) {
-          btn.style.setProperty("background-color", "#3b5e4c", "important");
-          btn.style.setProperty("border-color", "#2c4739", "important");
-          btn.style.setProperty("color", "#fffdf9", "important");
-        } else if (label === "eliminar" || btn.hasAttribute("data-del")) {
-          btn.style.setProperty("background-color", "#8c3b2b", "important");
-          btn.style.setProperty("border-color", "#6e2d20", "important");
-          btn.style.setProperty("color", "#fffdf9", "important");
-        }
-      });
-    });
-  }
-  const obs = new MutationObserver(paintSessionButtons);
-  obs.observe(document.body, { childList: true, subtree: true });
-  setTimeout(paintSessionButtons, 300);
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (/guardar sesión|eliminar/i.test(btn.textContent || "")) {
+      setTimeout(() => {
+        const merged = mergeAndNumber([readLocal()]);
+        writeLocal(merged);
+        pushToFirebase(merged);
+        schedulePaint();
+      }, 150);
+    }
+  });
+
+  window.lptSyncReadingSessionsNow = () => pushToFirebase(readLocal());
+  let tries = 0;
+  const poll = setInterval(() => {
+    tries += 1;
+    if (attachFirebase() || tries >= 15) clearInterval(poll);
+  }, 1000);
+  setTimeout(paintUi, 400);
 })();
 </script>
 </body>
