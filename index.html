@@ -14214,21 +14214,54 @@ window.sincronizarBitacoraNube = async function (payloadData) {
   }
 
   function writeSessionsLocal(list) {
-    const safeList = Array.isArray(list) ? list : [];
+  const rawList = Array.isArray(list) ? list : [];
+  const nowIso = new Date().toISOString().slice(0, 10);
+  const seen = new Map();
+
+  rawList.forEach((item, idx) => {
+    if (!item || typeof item !== "object") return;
+    const key = item.id
+      ? String(item.id)
+      : [
+          String(item.title || item.obra || "").trim().toLowerCase(),
+          String(item.sessionNumber || item.sesion || "").trim(),
+          String(item.date || item.createdAt || "").trim()
+        ].join("|") || `idx-${idx}`;
+
+    const prev = seen.get(key);
+    const createdAt = prev?.createdAt || item.createdAt || item.date || nowIso;
+    const updatedAt = prev ? nowIso : (item.updatedAt || item.date || createdAt);
+
+    seen.set(key, {
+      ...(prev || {}),
+      ...item,
+      date: item.date || createdAt,
+      createdAt,
+      updatedAt
+    });
+  });
+
+  const safeList = Array.from(seen.values()).map((item, i) => ({
+    ...item,
+    sessionNumber: item.sessionNumber || i + 1
+  }));
+
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(safeList));
+    localStorage.setItem("lpt_patch_last_local_change", String(Date.now()));
+  } catch (_) {}
+
+  updateSessionCountersUI(safeList);
+
+  if (typeof window.sincronizarBitacoraNube === "function") {
     try {
-      localStorage.setItem(SESSIONS_KEY, JSON.stringify(safeList));
-      localStorage.setItem("lpt_patch_last_local_change", String(Date.now()));
+      window.sincronizarBitacoraNube({
+        readingSessions: safeList,
+        readingSessionsUpdatedAt: Date.now()
+      });
     } catch (_) {}
-    updateSessionCountersUI(safeList);
-    if (typeof window.sincronizarBitacoraNube === "function") {
-      try {
-        window.sincronizarBitacoraNube({
-          readingSessions: safeList,
-          readingSessionsUpdatedAt: Date.now()
-        });
-      } catch (_) {}
-    }
   }
+}
 
   function updateSessionCountersUI(list) {
     const count = Array.isArray(list) ? list.length : 0;
