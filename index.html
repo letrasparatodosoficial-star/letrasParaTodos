@@ -25071,5 +25071,144 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   setInterval(cleanVisibleCards, 1200);
 })();
 </script>
+  <script id="lpt-work-rebind-fix">
+(function () {
+  if (window.__LPT_WORK_REBIND_FIX__) return;
+  window.__LPT_WORK_REBIND_FIX__ = true;
+
+  const cleanTitle = (raw) =>
+    String(raw || "")
+      .split(/\bAutor\/a\s*:|\bGénero\s*\/|\bTradición\s*:|\bObra seleccionada\s*:/i)[0]
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const norm = (raw) =>
+    cleanTitle(raw)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+
+  function getBitacoraWorks() {
+    const map = new Map();
+    const pushWork = (val) => {
+      const t = cleanTitle(val);
+      const k = norm(t);
+      if (!t || !k) return;
+      const prev = map.get(k);
+      if (!prev || t.length > prev.length) map.set(k, t);
+    };
+
+    try {
+      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
+      recs.forEach((r) => {
+        if (!r || r.deleted || r.archived) return;
+        pushWork(r.title || r.obra || r.workTitle);
+      });
+    } catch (_) {}
+
+    try {
+      const raw = localStorage.getItem("lpt_reading_sessions_v1");
+      const arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) arr.forEach((s) => pushWork(s?.title || s?.obra));
+    } catch (_) {}
+
+    document.querySelectorAll("datalist option, select option").forEach((opt) => {
+      const v = opt.value || opt.textContent;
+      if (v && !/elegir obra|todas|filtrar|seleccionar/i.test(v)) pushWork(v);
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "es"));
+  }
+
+  function findFormInputs(root) {
+    const inputs = Array.from(root.querySelectorAll('input[type="text"], input:not([type])'));
+    const titleInput =
+      inputs.find((el) => /obra|título|titulo/i.test(el.placeholder || el.name || el.id || "")) ||
+      inputs[0] ||
+      null;
+    const idInput = root.querySelector('#lpt-s-id, [name*="sessionId" i], [id*="session-id" i]');
+    return { titleInput, idInput };
+  }
+
+  function bindWorkPicker(root) {
+    const { titleInput, idInput } = findFormInputs(root);
+    if (!titleInput) return;
+
+    // Permite re-asociar libremente aunque el campo viniera bloqueado o readonly
+    titleInput.removeAttribute("readonly");
+    titleInput.disabled = false;
+
+    let picker = root.querySelector("#lpt-rebind-work-select");
+    if (!picker) {
+      picker = document.createElement("select");
+      picker.id = "lpt-rebind-work-select";
+      picker.style.cssText =
+        "width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid #c9b99f;background:#fffdf9;color:#2b2d2f;font-size:.9rem;";
+      titleInput.parentNode.insertBefore(picker, titleInput);
+
+      picker.addEventListener("change", () => {
+        const chosen = cleanTitle(picker.value);
+        if (!chosen) return;
+        // Al elegir otra obra para una sesión nueva, limpia id previo si el usuario no está editando esa misma
+        if (idInput && !root.dataset.editingExisting) {
+          idInput.value = "";
+          idInput.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        titleInput.value = chosen;
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+        titleInput.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+
+    const works = getBitacoraWorks();
+    const currentKey = norm(titleInput.value);
+    const prevValue = picker.value;
+
+    picker.innerHTML =
+      `<option value="">— Asociar obra de Mi Bitácora (${works.length}) —</option>` +
+      works.map((w) => `<option value="${w.replace(/"/g, "&quot;")}">${w}</option>`).join("");
+
+    const matched = works.find((w) => norm(w) === currentKey);
+    picker.value = matched || (works.includes(prevValue) ? prevValue : "");
+  }
+
+  function resetEditingFlagOnNew(root) {
+    root.querySelectorAll("button").forEach((btn) => {
+      if (btn.dataset.lptBound) return;
+      btn.dataset.lptBound = "1";
+      btn.addEventListener("click", () => {
+        const t = (btn.textContent || "").trim().toLowerCase();
+        if (/nueva sesión|limpiar|nuevo/i.test(t)) {
+          delete root.dataset.editingExisting;
+          const { titleInput, idInput } = findFormInputs(root);
+          if (idInput) idInput.value = "";
+          if (titleInput) {
+            titleInput.value = "";
+            titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          bindWorkPicker(root);
+        } else if (/editar/i.test(t) || btn.hasAttribute("data-edit")) {
+          root.dataset.editingExisting = "1";
+        }
+      });
+    });
+  }
+
+  function scanModals() {
+    document
+      .querySelectorAll('[role="dialog"], .modal, #lpt-clean-session-modal, [id*="sesion" i], [id*="session" i]')
+      .forEach((root) => {
+        if (root.offsetParent === null && !root.classList.contains("open")) return;
+        resetEditingFlagOnNew(root);
+        bindWorkPicker(root);
+      });
+  }
+
+  const mo = new MutationObserver(() => requestAnimationFrame(scanModals));
+  if (document.body) mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+  setTimeout(scanModals, 300);
+})();
+</script>
 </body>
 </html>
