@@ -24312,5 +24312,131 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   });
 })();
 </script>
+ <script>
+(function () {
+  const SESSIONS_KEY = "lpt_reading_sessions_v1";
+  const SYNC_DEBOUNCE_MS = 600;
+  let syncTimer = null;
+  let lastSyncedHash = "";
+
+  function safeReadLocalSessions() {
+    try {
+      const raw = localStorage.getItem(SESSIONS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function normalizeSession(item, fallbackIdx = 0) {
+    const today = new Date().toISOString().slice(0, 10);
+    const title = String(item?.title || item?.obra || "").trim();
+    const date = String(item?.date || item?.createdAt || today).trim();
+    const id = item?.id || `ses-${title.toLowerCase().replace(/\W+/g, "-")}-${date}-${fallbackIdx}`;
+    return {
+      ...item,
+      id: String(id),
+      title,
+      date,
+      createdAt: item?.createdAt || date,
+      updatedAt: item?.updatedAt || date
+    };
+  }
+
+  function mergeSessions(localList, remoteList) {
+    const map = new Map();
+    [...(Array.isArray(remoteList) ? remoteList : []), ...(Array.isArray(localList) ? localList : [])]
+      .forEach((raw, idx) => {
+        if (!raw || typeof raw !== "object") return;
+        const norm = normalizeSession(raw, idx);
+        const key = norm.id;
+        const prev = map.get(key);
+        if (!prev) {
+          map.set(key, norm);
+        } else {
+          const prevTime = Date.parse(prev.updatedAt || prev.date || 0) || 0;
+          const nextTime = Date.parse(norm.updatedAt || norm.date || 0) || 0;
+          map.set(key, nextTime >= prevTime ? { ...prev, ...norm } : { ...norm, ...prev });
+        }
+      });
+
+    const byWork = new Map();
+    return Array.from(map.values())
+      .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")))
+      .map((entry) => {
+        const workKey = (entry.title || "sin-titulo").toLowerCase();
+        const nextNum = (byWork.get(workKey) || 0) + 1;
+        byWork.set(workKey, nextNum);
+        return { ...entry, sessionNumber: entry.sessionNumber || nextNum };
+      });
+  }
+
+  function getDbContext() {
+    const auth = window.firebaseAuth || window.auth || (window.firebase?.auth?.());
+    const db = window.firebaseDb || window.db || (window.firebase?.database?.());
+    const uid = auth?.currentUser?.uid || window.__LPT_UID__ || null;
+    return { db, uid };
+  }
+
+  async function pushSessionsToFirebase(sessions) {
+    const { db, uid } = getDbContext();
+    if (!db || !uid || typeof db.ref !== "function") return;
+    const payload = mergeSessions(sessions, []);
+    const hash = JSON.stringify(payload);
+    if (hash === lastSyncedHash) return;
+    lastSyncedHash = hash;
+    try {
+      await db.ref(`usuarios/${uid}/bitacora/readingSessions`).set(payload);
+    } catch (_) {}
+  }
+
+  function hookRemoteListener() {
+    const { db, uid } = getDbContext();
+    if (!db || !uid || typeof db.ref !== "function") return false;
+    const ref = db.ref(`usuarios/${uid}/bitacora/readingSessions`);
+    ref.on("value", (snap) => {
+      const remoteData = snap && typeof snap.val === "function" ? snap.val() : null;
+      const remoteList = Array.isArray(remoteData)
+        ? remoteData
+        : remoteData && typeof remoteData === "object"
+          ? Object.values(remoteData)
+          : [];
+      const merged = mergeSessions(safeReadLocalSessions(), remoteList);
+      const nextHash = JSON.stringify(merged);
+      if (nextHash !== lastSyncedHash) {
+        lastSyncedHash = nextHash;
+        try {
+          localStorage.setItem(SESSIONS_KEY, JSON.stringify(merged));
+        } catch (_) {}
+        if (typeof window.updateSessionCountersUI === "function") {
+          try { window.updateSessionCountersUI(merged); } catch (_) {}
+        }
+      }
+    });
+    return true;
+  }
+
+  const origSetItem = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function (key, value) {
+    origSetItem(key, value);
+    if (key === SESSIONS_KEY) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        pushSessionsToFirebase(safeReadLocalSessions());
+      }, SYNC_DEBOUNCE_MS);
+    }
+  };
+
+  let attempts = 0;
+  const poll = setInterval(() => {
+    attempts += 1;
+    if (hookRemoteListener() || attempts >= 20) {
+      clearInterval(poll);
+      pushSessionsToFirebase(safeReadLocalSessions());
+    }
+  }, 1000);
+})();
+</script> 
 </body>
 </html>
