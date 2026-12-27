@@ -24925,170 +24925,65 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   updateBadges(saveLocalOnly(readLocal()));
 })();
 </script>
-  <script id="lpt-sessions-unified-safe">
+  <script id="lpt-sessions-rtdb-fix">
 (function () {
-  if (window.__LPT_SESSIONS_UNIFIED_LOADED__) return;
-  window.__LPT_SESSIONS_UNIFIED_LOADED__ = true;
+  if (window.__LPT_SESSIONS_RTDB_FIX__) return;
+  window.__LPT_SESSIONS_RTDB_FIX__ = true;
 
   const STORAGE_KEY = "lpt_reading_sessions_v1";
-  const MIRROR_PATH = "bitacora/readingSessions";
-  const DEBOUNCE_MS = 600;
+  const FALLBACK_UID = "rpLh97ZEd8Zaku8sMI9Pa02DUrH2";
+  const SUBNODE = "sessions";
 
-  const nowISO = () => new Date().toISOString();
-  const todayISO = () => nowISO().slice(0, 10);
-
-  function cleanTitle(raw) {
-    return String(raw || "")
+  const cleanTitle = (raw) =>
+    String(raw || "")
       .split(/\bAutor\/a\s*:|\bGénero\s*\/|\bTradición\s*:|\bObra seleccionada\s*:/i)[0]
       .replace(/\s+/g, " ")
       .trim();
-  }
 
-  function normKey(raw) {
-    return cleanTitle(raw)
+  const normKey = (raw) =>
+    cleanTitle(raw)
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
       .trim();
-  }
 
-  function readLocal() {
+  function readLocalSessions() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x === "object") : [];
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.filter((x) => x && typeof x === "object") : [];
     } catch (_) {
       return [];
     }
   }
 
-  function normalizeSession(item, idx = 0) {
-    const title = cleanTitle(item?.title || item?.obra || item?.workTitle || "");
-    const createdAt = item?.createdAt || item?.date || nowISO();
-    const updatedAt = item?.updatedAt || createdAt;
-    const date = String(item?.date || createdAt).slice(0, 10);
-    const id = String(item?.id || `ses-${normKey(title) || "obra"}-${date}-${idx}`);
-    return {
-      ...item,
-      id,
-      title,
-      date,
-      createdAt,
-      updatedAt
-    };
-  }
-
-  function mergeAndNumber(listsOrLocal, remoteList) {
-    const groups = Array.isArray(remoteList)
-      ? [listsOrLocal, remoteList]
-      : Array.isArray(listsOrLocal)
-        ? listsOrLocal
-        : [listsOrLocal];
-
+  function dedupAndNumber(listA, listB) {
     const map = new Map();
-    groups.flat().forEach((raw, idx) => {
-      if (!raw || typeof raw !== "object") return;
-      const norm = normalizeSession(raw, idx);
-      const prev = map.get(norm.id);
-      if (!prev) {
-        map.set(norm.id, norm);
-        return;
-      }
-      const prevTs = Date.parse(prev.updatedAt || prev.createdAt || 0) || 0;
-      const nextTs = Date.parse(norm.updatedAt || norm.createdAt || 0) || 0;
-      map.set(norm.id, nextTs >= prevTs ? { ...prev, ...norm } : { ...norm, ...prev });
+    [...(listA || []), ...(listB || [])].forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const title = cleanTitle(item.title || item.obra || item.workTitle || "");
+      const date = String(item.date || item.createdAt || "").slice(0, 10);
+      const snippet = normKey((item.notes || item.quotes || "").slice(0, 60));
+      const key = item.id ? String(item.id) : `${normKey(title)}|${date}|${snippet}|${idx}`;
+
+      const prev = map.get(key);
+      const prevTs = Date.parse(prev?.updatedAt || prev?.createdAt || 0) || 0;
+      const nextTs = Date.parse(item.updatedAt || item.createdAt || 0) || 0;
+      const chosen = !prev || nextTs >= prevTs ? { ...prev, ...item, title } : { ...item, ...prev, title };
+      map.set(key, chosen);
     });
 
     const counters = new Map();
     return Array.from(map.values())
-      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
+      .sort((a, b) => String(a.createdAt || a.date || "").localeCompare(String(b.createdAt || b.date || "")))
       .map((s) => {
         const k = normKey(s.title) || "sin-obra";
-        const nextNum = (counters.get(k) || 0) + 1;
-        counters.set(k, nextNum);
-        return { ...s, sessionNumber: nextNum };
+        const n = (counters.get(k) || 0) + 1;
+        counters.set(k, n);
+        return { ...s, sessionNumber: n };
       });
   }
 
-  // Expuesto para compatibilidad con llamadas previas
-  window.safeMergeRecords = function safeMergeRecords(items = []) {
-    return mergeAndNumber([items]).map((item, idx) => ({
-      ...item,
-      order: item.order ?? idx + 1
-    }));
-  };
-
-  // --- 1. Obras activas desde Mi Bitácora (sin duplicar ni pegar metadatos) ---
-  function collectActiveWorks() {
-    const map = new Map();
-    const add = (val) => {
-      const clean = cleanTitle(val);
-      const key = normKey(clean);
-      if (!clean || !key) return;
-      const prev = map.get(key);
-      if (!prev || clean.length > prev.length) map.set(key, clean);
-    };
-
-    try {
-      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
-      recs.forEach((r) => {
-        if (!r || r.deleted || r.archived) return;
-        add(r.title || r.obra || r.workTitle);
-      });
-    } catch (_) {}
-
-    readLocal().forEach((s) => add(s.title || s.obra));
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "es"));
-  }
-
-  function nextNumberForWork(title, list = readLocal()) {
-    const k = normKey(title);
-    if (!k) return 1;
-    return list.filter((s) => normKey(s.title) === k).length + 1;
-  }
-
-  function syncModalWorksAndNumber(container) {
-    const inputs = Array.from(container.querySelectorAll('input[type="text"], input:not([type])'));
-    const titleInput =
-      inputs.find((el) => /obra|título|titulo/i.test(el.placeholder || el.name || el.id || "")) ||
-      inputs[0];
-    if (!titleInput) return;
-
-    let select = container.querySelector("#lpt-obras-activas-select");
-    if (!select) {
-      select = document.createElement("select");
-      select.id = "lpt-obras-activas-select";
-      select.style.cssText =
-        "width:100%;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1px solid #dcd2c2;background:#fffdf9;color:#2b2d2f;font-size:.9rem;";
-      titleInput.parentNode.insertBefore(select, titleInput);
-
-      select.addEventListener("change", () => {
-        if (!select.value) return;
-        titleInput.value = select.value;
-        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-        titleInput.dispatchEvent(new Event("change", { bubbles: true }));
-
-        const numInput = container.querySelector('#lpt-s-num, input[type="number"]');
-        if (numInput) numInput.value = String(nextNumberForWork(select.value));
-      });
-    }
-
-    const works = collectActiveWorks();
-    const currentClean = cleanTitle(titleInput.value);
-    const currentKey = normKey(currentClean);
-
-    select.innerHTML =
-      `<option value="">— Elegir obra activa de Mi Bitácora (${works.length}) —</option>` +
-      works.map((w) => `<option value="${w.replace(/"/g, "&quot;")}">${w}</option>`).join("");
-
-    const match = works.find((w) => normKey(w) === currentKey);
-    if (match) {
-      select.value = match;
-      if (titleInput.value !== match) titleInput.value = match;
-    }
-  }
-
-  // --- 2. Sincronización segura con Firebase (sin envolver localStorage.setItem) ---
   function getDb() {
     return (
       window.firebaseDb ||
@@ -25099,179 +24994,81 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     );
   }
 
-  function getAuth() {
-    return (
+  function getUid() {
+    const auth =
       window.firebaseAuth ||
       window.auth ||
       (window.firebase && typeof window.firebase.auth === "function"
         ? window.firebase.auth()
-        : null)
-    );
+        : null);
+    return auth?.currentUser?.uid || window.__LPT_UID__ || FALLBACK_UID;
   }
 
-  let currentUid = null;
-  let attachedKey = null;
-  let lastPushHash = "";
-  let pushTimer = null;
-  let applyingRemote = false;
-
-  function getUid() {
-    return currentUid || getAuth()?.currentUser?.uid || window.__LPT_UID__ || null;
+  function getSessionsRef() {
+    const db = getDb();
+    if (!db || typeof db.ref !== "function") return null;
+    const uid = getUid();
+    return db.ref(`usuarios/${uid}/bitacora/lptSesionLecturaPersistente/${SUBNODE}`);
   }
 
-  function writeLocal(list) {
-    applyingRemote = true;
+  async function syncNow() {
+    const ref = getSessionsRef();
+    const localClean = dedupAndNumber(readLocalSessions(), []);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } finally {
-      setTimeout(() => {
-        applyingRemote = false;
-      }, 100);
-    }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(localClean));
+    } catch (_) {}
+    if (!ref) return;
+
+    const snap = await ref.get().catch(() => null);
+    const remoteVal = snap && typeof snap.val === "function" ? snap.val() : null;
+    const remoteArr = Array.isArray(remoteVal)
+      ? remoteVal
+      : remoteVal && typeof remoteVal === "object"
+        ? Object.values(remoteVal)
+        : [];
+
+    const merged = dedupAndNumber(localClean, remoteArr);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch (_) {}
+    await ref.set(merged).catch(() => {});
   }
 
-  async function pushToFirebase(list) {
-    const db = getDb();
-    if (!db || typeof db.ref !== "function") return;
-    const clean = mergeAndNumber([list]);
-    const hash = JSON.stringify(clean);
-    if (hash === lastPushHash) return;
-    lastPushHash = hash;
+  function cleanVisibleCards() {
+    const seen = new Set();
+    const counters = new Map();
+    const cards = document.querySelectorAll("div, article, li");
 
-    const uid = getUid();
-    const paths = uid ? [`usuarios/${uid}/bitacora/readingSessions`, MIRROR_PATH] : [MIRROR_PATH];
-    for (const p of paths) {
-      try {
-        await db.ref(p).set(clean);
-      } catch (_) {}
-    }
-  }
-
-  function schedulePush() {
-    if (applyingRemote) return;
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => pushToFirebase(readLocal()), DEBOUNCE_MS);
-  }
-
-  function attachFirebase() {
-    const db = getDb();
-    if (!db || typeof db.ref !== "function") return false;
-    const uid = getUid();
-    const key = uid || "__guest__";
-    if (attachedKey === key) return true;
-    attachedKey = key;
-
-    const paths = uid ? [`usuarios/${uid}/bitacora/readingSessions`, MIRROR_PATH] : [MIRROR_PATH];
-    paths.forEach((p) => {
-      db.ref(p).on("value", (snap) => {
-        const val = snap && typeof snap.val === "function" ? snap.val() : null;
-        if (!val) return;
-        const remote = Array.isArray(val) ? val : Object.values(val);
-        const merged = mergeAndNumber(readLocal(), remote);
-        const mergedHash = JSON.stringify(merged);
-        if (mergedHash !== JSON.stringify(readLocal())) {
-          writeLocal(merged);
-        }
-        lastPushHash = mergedHash;
-      });
-    });
-
-    const initial = mergeAndNumber([readLocal()]);
-    if (initial.length) {
-      writeLocal(initial);
-      pushToFirebase(initial);
-    }
-    return true;
-  }
-
-  const auth = getAuth();
-  if (auth && typeof auth.onAuthStateChanged === "function") {
-    auth.onAuthStateChanged((user) => {
-      currentUid = user?.uid || null;
-      attachedKey = null;
-      attachFirebase();
-    });
-  }
-
-  // --- 3. Numeración visible y colores de Editar / Eliminar (sin loops) ---
-  let rafId = null;
-  function paintUi() {
-    rafId = null;
-    const sessions = mergeAndNumber([readLocal()]);
-
-    document
-      .querySelectorAll('[role="dialog"], .modal, #lpt-clean-session-modal, [id*="sesion" i]')
-      .forEach((root) => {
-        if (root.offsetParent === null && !root.classList.contains("open")) return;
-        syncModalWorksAndNumber(root);
-
-        root.querySelectorAll("button").forEach((btn) => {
-          const label = (btn.textContent || "").trim().toLowerCase();
-          if (label === "editar" || btn.hasAttribute("data-edit")) {
-            btn.style.setProperty("background-color", "#3b5e4c", "important");
-            btn.style.setProperty("border-color", "#2c4739", "important");
-            btn.style.setProperty("color", "#fffdf9", "important");
-          } else if (label === "eliminar" || btn.hasAttribute("data-del")) {
-            btn.style.setProperty("background-color", "#8c3b2b", "important");
-            btn.style.setProperty("border-color", "#6e2d20", "important");
-            btn.style.setProperty("color", "#fffdf9", "important");
-          }
-        });
-      });
-
-    const cards = Array.from(document.querySelectorAll("div, article, li")).filter((el) => {
+    cards.forEach((el) => {
       const txt = (el.textContent || "").trim();
-      return /Sesión N\.º/i.test(txt) && /Editar/i.test(txt) && /Eliminar/i.test(txt) && el.children.length <= 6;
-    });
+      if (!/Sesión N\.º/i.test(txt) || !/Editar/i.test(txt) || !/Eliminar/i.test(txt)) return;
+      if (el.querySelectorAll("button").length > 4) return;
 
-    cards.forEach((card, idx) => {
-      const num = sessions[idx]?.sessionNumber || idx + 1;
-      const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (/Sesión N\.º\s*·/i.test(node.nodeValue)) {
-          node.nodeValue = node.nodeValue.replace(/Sesión N\.º\s*·/i, `Sesión N.º ${num} ·`);
-          break;
-        }
+      const core = txt.replace(/Editar|Eliminar/gi, "").replace(/Sesión N\.º\s*·?/i, "");
+      const key = normKey(core);
+      if (!key) return;
+
+      if (seen.has(key)) {
+        el.style.display = "none";
+        return;
       }
+      seen.add(key);
+
+      const workKey = normKey(core.split(/Fecha\s*:/i)[0]);
+      const n = (counters.get(workKey) || 0) + 1;
+      counters.set(workKey, n);
+
+      el.childNodes.forEach((node) => {
+        if (node.nodeType === 3 && /Sesión N\.º\s*·/i.test(node.nodeValue)) {
+          node.nodeValue = node.nodeValue.replace(/Sesión N\.º\s*·/i, `Sesión N.º ${n} ·`);
+        }
+      });
     });
   }
 
-  function schedulePaint() {
-    if (rafId) return;
-    rafId = requestAnimationFrame(paintUi);
-  }
-
-  const obs = new MutationObserver(schedulePaint);
-  if (document.body) obs.observe(document.body, { childList: true, subtree: true });
-
-  window.addEventListener("storage", (e) => {
-    if (e.key === STORAGE_KEY) {
-      schedulePaint();
-      schedulePush();
-    }
-  });
-
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    if (/guardar sesión|eliminar/i.test(btn.textContent || "")) {
-      setTimeout(() => {
-        const merged = mergeAndNumber([readLocal()]);
-        writeLocal(merged);
-        pushToFirebase(merged);
-        schedulePaint();
-      }, 150);
-    }
-  });
-
-  window.lptSyncReadingSessionsNow = () => pushToFirebase(readLocal());
-  let tries = 0;
-  const poll = setInterval(() => {
-    tries += 1;
-    if (attachFirebase() || tries >= 15) clearInterval(poll);
-  }, 1000);
-  setTimeout(paintUi, 400);
+  window.lptSyncReadingSessionsNow = syncNow;
+  setTimeout(syncNow, 900);
+  setInterval(cleanVisibleCards, 1200);
 })();
 </script>
 </body>
