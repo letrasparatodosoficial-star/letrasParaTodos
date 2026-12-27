@@ -24925,20 +24925,22 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
   updateBadges(saveLocalOnly(readLocal()));
 })();
 </script>
+  <script id="lpt-safe-merge-helper">
   // Parche seguro para evitar que un registro vacío/undefined rompa renumberAndMerge
-function safeMergeRecords(items = []) {
-  const validItems = Array.isArray(items)
-    ? items.filter((item) => item && typeof item === "object")
-    : [];
+  function safeMergeRecords(items = []) {
+    const validItems = Array.isArray(items)
+      ? items.filter((item) => item && typeof item === "object")
+      : [];
 
-  return validItems
-    .map((item, idx) => ({
-      ...item,
-      updatedAt: item.updatedAt ?? Date.now(),
-      order: item.order ?? idx + 1,
-    }))
-    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
-}
+    return validItems
+      .map((item, idx) => ({
+        ...item,
+        updatedAt: item.updatedAt ?? Date.now(),
+        order: item.order ?? idx + 1,
+      }))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+  }
+</script>
   <script id="lpt-fix-obras-y-merge">
 (function () {
   const STORAGE_KEY = "lpt_reading_sessions_v1";
