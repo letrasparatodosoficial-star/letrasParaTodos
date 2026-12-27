@@ -24437,6 +24437,493 @@ setInterval(lptInyectarBotonesTarjetaSesion, 900);
     }
   }, 1000);
 })();
-</script> 
+</script>
+  <script id="lpt-definitive-sessions-sync">
+(function () {
+  const STORAGE_KEY = "lpt_reading_sessions_v1";
+  const ROULETTE_KEY = "lpt_last_roulette_work";
+  const MODAL_ID = "lpt-clean-session-modal";
+  const STYLE_ID = "lpt-clean-session-style";
+
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+  const nowISO = () => new Date().toISOString();
+
+  const normKey = (v) =>
+    String(v || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const esc = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  function readLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function renumberAndMerge(lists) {
+    const map = new Map();
+    const flat = (Array.isArray(lists) ? lists : []).flat().filter((x) => x && typeof x === "object");
+
+    flat.forEach((raw, idx) => {
+      const title = String(raw.title || raw.obra || "").trim();
+      const date = String(raw.date || raw.createdAt || todayISO()).slice(0, 10);
+      const id = String(raw.id || `ses-${normKey(title) || "obra"}-${date}-${idx}`);
+      const prev = map.get(id);
+      const prevTs = Date.parse(prev?.updatedAt || prev?.createdAt || 0) || 0;
+      const nextTs = Date.parse(raw.updatedAt || raw.createdAt || 0) || 0;
+      const base = prev ? (nextTs >= prevTs ? { ...prev, ...raw } : { ...raw, ...prev }) : { ...raw };
+
+      map.set(id, {
+        ...base,
+        id,
+        title,
+        date,
+        createdAt: prev?.createdAt || raw.createdAt || date,
+        updatedAt: nextTs >= prevTs ? (raw.updatedAt || nowISO()) : (prev.updatedAt || nowISO())
+      });
+    });
+
+    const sorted = Array.from(map.values()).sort((a, b) =>
+      String(a.createdAt || "").localeCompare(String(b.createdAt || ""))
+    );
+
+    const counters = new Map();
+    return sorted.map((s) => {
+      const k = normKey(s.title) || "sin-obra";
+      const n = (counters.get(k) || 0) + 1;
+      counters.set(k, n);
+      return { ...s, sessionNumber: n };
+    });
+  }
+
+  let activeUid = null;
+  let listenerAttachedUid = null;
+  let syncStatusText = "Local listo";
+
+  function getDb() {
+    return window.firebaseDb || window.db || (window.firebase?.database ? window.firebase.database() : null);
+  }
+
+  function getUserRef() {
+    const db = getDb();
+    const uid = activeUid || window.firebaseAuth?.currentUser?.uid || window.auth?.currentUser?.uid || window.__LPT_UID__ || null;
+    if (!db || !uid || typeof db.ref !== "function") return null;
+    return db.ref(`usuarios/${uid}/bitacora/readingSessions`);
+  }
+
+  function setStatus(msg) {
+    syncStatusText = msg;
+    const el = document.getElementById("lpt-s-sync-status");
+    if (el) el.textContent = msg;
+  }
+
+  function getBitacoraWorks() {
+    const set = new Map();
+    const add = (t) => {
+      const clean = String(t || "").trim();
+      if (!clean) return;
+      const k = normKey(clean);
+      if (!set.has(k)) set.set(k, clean);
+    };
+
+    add(localStorage.getItem(ROULETTE_KEY));
+    try {
+      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
+      [...recs].reverse().forEach((r) => {
+        if (r && !r.deleted && (r.title || r.obra)) add(r.title || r.obra);
+      });
+    } catch (_) {}
+    readLocal().forEach((s) => add(s.title));
+    return Array.from(set.values());
+  }
+
+  function getActiveWork() {
+    const fromRoulette = (localStorage.getItem(ROULETTE_KEY) || "").trim();
+    if (fromRoulette) return fromRoulette;
+    try {
+      const recs = Array.isArray(window.state?.records) ? window.state.records : [];
+      const active = [...recs]
+        .reverse()
+        .find((r) => r && !r.deleted && (r.module === "bitacora" || r.sessionId === "ficha_analisis_bitacora"));
+      return String(active?.title || active?.obra || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function updateBadges(allSessions) {
+    const active = getActiveWork();
+    const activeCount = active
+      ? allSessions.filter((s) => normKey(s.title) === normKey(active)).length
+      : allSessions.length;
+
+    document.querySelectorAll("button, a, span, div").forEach((el) => {
+      if (el.closest(`#${MODAL_ID}`)) return;
+      if (el.children.length === 0 && /sesión de lectura|lectura por sesión/i.test(el.textContent || "")) {
+        if (/ses\.|sesiones/i.test(el.textContent)) {
+          el.textContent = `Sesión de lectura · ${activeCount} ses.`;
+        }
+      }
+    });
+  }
+
+  // Reemplaza el modal anterior si existía para evitar duplicados de IDs
+  document.getElementById(MODAL_ID)?.remove();
+  document.getElementById(STYLE_ID)?.remove();
+
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    #${MODAL_ID} { position: fixed; inset: 0; z-index: 99999; display: none; align-items: center; justify-content: center; background: rgba(20,24,21,.58); padding: 14px; }
+    #${MODAL_ID}.open { display: flex; }
+    #${MODAL_ID} .lpt-box { width: 100%; max-width: 670px; max-height: 92vh; overflow-y: auto; background: #FAF7F2; color: #2B2D2F; border: 1px solid #E3DACB; border-radius: 18px; padding: 20px; box-shadow: 0 22px 54px rgba(0,0,0,.32); font-family: Inter, system-ui, sans-serif; }
+    #${MODAL_ID} .lpt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    #${MODAL_ID} h3 { margin: 0; font-family: "Playfair Display", Georgia, serif; color: #1F3A2E; font-size: 1.35rem; }
+    #${MODAL_ID} .lpt-sub { margin: 3px 0 0; font-size: .8rem; color: #4A5D4E; }
+    #${MODAL_ID} .lpt-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 8px 10px; background: #FFFDF9; border: 1px solid #EFE8DC; border-radius: 10px; font-size: .78rem; }
+    #${MODAL_ID} .lpt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #${MODAL_ID} .lpt-grid-3 { display: grid; grid-template-columns: 1.4fr .65fr .95fr; gap: 10px; }
+    #${MODAL_ID} label { display: block; font-size: .78rem; font-weight: 600; color: #1F3A2E; margin: 9px 0 4px; }
+    #${MODAL_ID} input, #${MODAL_ID} select, #${MODAL_ID} textarea { width: 100%; box-sizing: border-box; background: #FFFDF9; color: #2B2D2F; border: 1px solid #DCD2C2; border-radius: 10px; padding: 8px 10px; font-size: .9rem; }
+    #${MODAL_ID} .lpt-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+    #${MODAL_ID} .lpt-btn { border: 1px solid #DCD2C2; background: #FFFDF9; color: #2B2D2F; border-radius: 10px; padding: 8px 13px; font-size: .86rem; font-weight: 600; cursor: pointer; }
+    #${MODAL_ID} .lpt-btn-primary { background: #1F3A2E; color: #FFFDF9; border-color: #1F3A2E; }
+    #${MODAL_ID} .lpt-list { margin-top: 14px; border-top: 1px solid #E3DACB; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    #${MODAL_ID} .lpt-card { background: #FFFDF9; border: 1px solid #EFE8DC; border-radius: 12px; padding: 10px 12px; font-size: .85rem; }
+    #${MODAL_ID} .lpt-meta { font-size: .75rem; color: #4A5D4E; margin-top: 4px; }
+  `;
+  document.head.appendChild(style);
+
+  const modal = document.createElement("div");
+  modal.id = MODAL_ID;
+  modal.innerHTML = `
+    <div class="lpt-box" role="dialog" aria-modal="true" aria-label="Lectura por sesión">
+      <div class="lpt-head">
+        <div>
+          <h3>Lectura por sesión</h3>
+          <p class="lpt-sub">Numeración por obra · Vinculada a Mi Bitácora y Ruleta · Sincronizada con Firebase</p>
+        </div>
+        <button type="button" class="lpt-btn" id="lpt-clean-close">✕</button>
+      </div>
+      <div class="lpt-bar">
+        <span id="lpt-s-sync-status">${esc(syncStatusText)}</span>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+          <input type="checkbox" id="lpt-s-only-work" checked style="width:auto;" />
+          Solo obra elegida
+        </label>
+        <button type="button" class="lpt-btn" id="lpt-s-force-sync" style="padding:5px 10px;font-size:.78rem;">Forzar sync</button>
+      </div>
+      <input type="hidden" id="lpt-s-id" />
+      <div class="lpt-grid-3">
+        <div>
+          <label for="lpt-s-select">Obra vinculada</label>
+          <select id="lpt-s-select"></select>
+        </div>
+        <div>
+          <label for="lpt-s-num">N.º sesión</label>
+          <input type="number" id="lpt-s-num" min="1" value="1" />
+        </div>
+        <div>
+          <label for="lpt-s-date">Fecha</label>
+          <input type="date" id="lpt-s-date" />
+        </div>
+      </div>
+      <label for="lpt-s-title">Título de la obra vinculada</label>
+      <input type="text" id="lpt-s-title" placeholder="Ej. Carta al padre (Edición Crítica)" />
+      <div class="lpt-grid">
+        <div>
+          <label for="lpt-s-pages">Páginas / Capítulo / Tramo</label>
+          <input type="text" id="lpt-s-pages" placeholder="Ej. Págs. 1–28 · Acto I" />
+        </div>
+        <div>
+          <label for="lpt-s-place">Lugar / Duración</label>
+          <input type="text" id="lpt-s-place" placeholder="Ej. Casa · 40 min" />
+        </div>
+      </div>
+      <label for="lpt-s-chars">Personajes que aparecen en esta sesión</label>
+      <textarea id="lpt-s-chars" rows="2" placeholder="Uno por línea o separados por coma"></textarea>
+      <label for="lpt-s-notes">Notas, análisis y observaciones</label>
+      <textarea id="lpt-s-notes" rows="3" placeholder="Qué ocurre, qué se transforma..."></textarea>
+      <div class="lpt-grid">
+        <div>
+          <label for="lpt-s-quotes">Citas o fragmentos destacados</label>
+          <textarea id="lpt-s-quotes" rows="2" placeholder="«Cita...» (p. XX)"></textarea>
+        </div>
+        <div>
+          <label for="lpt-s-glossary">Glosario de la sesión</label>
+          <textarea id="lpt-s-glossary" rows="2" placeholder="Término : Definición"></textarea>
+        </div>
+      </div>
+      <label for="lpt-s-next">Siguiente paso / Pregunta para la próxima sesión</label>
+      <input type="text" id="lpt-s-next" placeholder="Ej. Observar cómo reacciona el personaje..." />
+      <div class="lpt-actions">
+        <button type="button" class="lpt-btn" id="lpt-s-print">Imprimir sesión</button>
+        <button type="button" class="lpt-btn" id="lpt-s-new">Nueva sesión</button>
+        <button type="button" class="lpt-btn lpt-btn-primary" id="lpt-s-save">Guardar y sincronizar</button>
+      </div>
+      <div class="lpt-list" id="lpt-s-list"></div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  function nextNumberForWork(title, list = readLocal()) {
+    const k = normKey(title);
+    if (!k) return 1;
+    return list.filter((s) => normKey(s.title) === k).length + 1;
+  }
+
+  function fillWorksSelect(selected = "") {
+    const sel = document.getElementById("lpt-s-select");
+    const works = getBitacoraWorks();
+    sel.innerHTML =
+      `<option value="">— Seleccionar lectura de mi bitácora —</option>` +
+      works.map((w) => `<option value="${esc(w)}">${esc(w)}</option>`).join("");
+    if (selected) sel.value = selected;
+  }
+
+  function renderList(allSessions = readLocal()) {
+    const box = document.getElementById("lpt-s-list");
+    if (!box) return;
+    const onlyWork = document.getElementById("lpt-s-only-work")?.checked;
+    const currentTitle = (document.getElementById("lpt-s-title")?.value || getActiveWork() || "").trim();
+    const filtered = onlyWork && currentTitle
+      ? allSessions.filter((s) => normKey(s.title) === normKey(currentTitle))
+      : allSessions;
+
+    if (!filtered.length) {
+      box.innerHTML = `<div class="lpt-sub">${onlyWork && currentTitle ? `Aún no hay sesiones para “${esc(currentTitle)}”.` : "Aún no hay sesiones registradas."}</div>`;
+      return;
+    }
+
+    box.innerHTML = filtered
+      .slice()
+      .reverse()
+      .map(
+        (s) => `
+      <div class="lpt-card">
+        <strong>Sesión ${esc(s.sessionNumber)} · ${esc(s.title || "Sin título")}</strong>
+        <div class="lpt-meta">Fecha: ${esc(s.date || "—")} · Creada: ${esc(String(s.createdAt || "").slice(0, 16))} · Act.: ${esc(String(s.updatedAt || "").slice(0, 16))}</div>
+        <div class="lpt-actions" style="margin-top:8px;">
+          <button type="button" class="lpt-btn" data-edit="${esc(s.id)}">Editar</button>
+          <button type="button" class="lpt-btn" data-del="${esc(s.id)}">Eliminar</button>
+        </div>
+      </div>`
+      )
+      .join("");
+  }
+
+  async function pushToFirebase(list) {
+    const ref = getUserRef();
+    if (!ref) {
+      setStatus("Guardado local (sin UID/Firebase listo)");
+      return false;
+    }
+    try {
+      await ref.set(list);
+      setStatus(`Sincronizado en Firebase (${list.length} ses.)`);
+      return true;
+    } catch (err) {
+      setStatus(`Error Firebase: ${err?.code || "sin permiso"}`);
+      return false;
+    }
+  }
+
+  function saveLocalOnly(list) {
+    const clean = renumberAndMerge([list]);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+    } catch (_) {}
+    updateBadges(clean);
+    renderList(clean);
+    return clean;
+  }
+
+  function resetForm(title = "") {
+    document.getElementById("lpt-s-id").value = "";
+    document.getElementById("lpt-s-title").value = title;
+    document.getElementById("lpt-s-num").value = String(nextNumberForWork(title));
+    document.getElementById("lpt-s-date").value = todayISO();
+    ["lpt-s-pages", "lpt-s-place", "lpt-s-chars", "lpt-s-notes", "lpt-s-quotes", "lpt-s-glossary", "lpt-s-next"].forEach(
+      (id) => (document.getElementById(id).value = "")
+    );
+  }
+
+  function openModal(presetTitle = "") {
+    const title = String(presetTitle || getActiveWork() || "").trim();
+    fillWorksSelect(title);
+    resetForm(title);
+    const clean = saveLocalOnly(readLocal());
+    renderList(clean);
+    modal.classList.add("open");
+  }
+
+  function registerRouletteWork(rawTitle) {
+    const title = String(rawTitle || "").trim();
+    if (!title) return;
+    try { localStorage.setItem(ROULETTE_KEY, title); } catch (_) {}
+    fillWorksSelect(title);
+    if (modal.classList.contains("open")) {
+      document.getElementById("lpt-s-title").value = title;
+      document.getElementById("lpt-s-num").value = String(nextNumberForWork(title));
+      renderList(readLocal());
+    }
+    updateBadges(readLocal());
+  }
+
+  window.abrirGestorLecturaSesion = openModal;
+  window.startNewReadingSession = (title = "") => openModal(title);
+
+  window.addEventListener("lpt:roulette-picked", (e) => registerRouletteWork(e?.detail?.title || e?.detail || ""));
+  window.addEventListener("message", (e) => {
+    const d = e?.data;
+    const picked = d?.title || d?.obra || d?.bookTitle || d?.selectedTitle;
+    if (picked && /ruleta|roulette|literar/i.test(String(d?.type || d?.source || ""))) {
+      registerRouletteWork(picked);
+    }
+  });
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const target = e.target.closest("button, a");
+      if (!target || target.closest(`#${MODAL_ID}`)) return;
+      const text = (target.textContent || "").trim();
+      const isOld =
+        target.id === "lpt-session-launcher-btn" ||
+        target.id === "lptToggleSesionBtn" ||
+        /sesión de lectura|lectura por sesión|nueva sesión de lectura/i.test(text);
+      if (isOld) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        openModal("");
+      }
+    },
+    true
+  );
+
+  document.getElementById("lpt-clean-close").addEventListener("click", () => modal.classList.remove("open"));
+  document.getElementById("lpt-s-only-work").addEventListener("change", () => renderList(readLocal()));
+  document.getElementById("lpt-s-force-sync").addEventListener("click", () => {
+    const clean = saveLocalOnly(readLocal());
+    pushToFirebase(clean);
+  });
+
+  document.getElementById("lpt-s-select").addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (!val) return;
+    document.getElementById("lpt-s-title").value = val;
+    document.getElementById("lpt-s-num").value = String(nextNumberForWork(val));
+    renderList(readLocal());
+  });
+
+  document.getElementById("lpt-s-new").addEventListener("click", () =>
+    resetForm(document.getElementById("lpt-s-title").value.trim())
+  );
+  document.getElementById("lpt-s-print").addEventListener("click", () => window.print());
+
+  document.getElementById("lpt-s-save").addEventListener("click", async () => {
+    const title = document.getElementById("lpt-s-title").value.trim();
+    if (!title) {
+      alert("Escribe o selecciona el título de la obra vinculada.");
+      return;
+    }
+    const existingId = document.getElementById("lpt-s-id").value;
+    const current = readLocal();
+    const prev = existingId ? current.find((x) => x.id === existingId) : null;
+    const record = {
+      id: existingId || `ses-${Date.now()}`,
+      title,
+      date: document.getElementById("lpt-s-date").value || todayISO(),
+      pages: document.getElementById("lpt-s-pages").value.trim(),
+      place: document.getElementById("lpt-s-place").value.trim(),
+      characters: document.getElementById("lpt-s-chars").value.trim(),
+      notes: document.getElementById("lpt-s-notes").value.trim(),
+      quotes: document.getElementById("lpt-s-quotes").value.trim(),
+      glossary: document.getElementById("lpt-s-glossary").value.trim(),
+      nextStep: document.getElementById("lpt-s-next").value.trim(),
+      createdAt: prev?.createdAt || nowISO(),
+      updatedAt: nowISO()
+    };
+    const next = prev ? current.map((x) => (x.id === existingId ? record : x)) : [...current, record];
+    const clean = saveLocalOnly(next);
+    const savedRec = clean.find((x) => x.id === record.id) || record;
+    document.getElementById("lpt-s-id").value = savedRec.id;
+    document.getElementById("lpt-s-num").value = String(savedRec.sessionNumber || 1);
+    await pushToFirebase(clean);
+  });
+
+  document.getElementById("lpt-s-list").addEventListener("click", async (e) => {
+    const editId = e.target.getAttribute("data-edit");
+    const delId = e.target.getAttribute("data-del");
+    const current = readLocal();
+    if (editId) {
+      const s = current.find((x) => x.id === editId);
+      if (!s) return;
+      document.getElementById("lpt-s-id").value = s.id;
+      document.getElementById("lpt-s-title").value = s.title || "";
+      document.getElementById("lpt-s-num").value = s.sessionNumber || 1;
+      document.getElementById("lpt-s-date").value = s.date || todayISO();
+      document.getElementById("lpt-s-pages").value = s.pages || "";
+      document.getElementById("lpt-s-place").value = s.place || "";
+      document.getElementById("lpt-s-chars").value = s.characters || "";
+      document.getElementById("lpt-s-notes").value = s.notes || "";
+      document.getElementById("lpt-s-quotes").value = s.quotes || "";
+      document.getElementById("lpt-s-glossary").value = s.glossary || "";
+      document.getElementById("lpt-s-next").value = s.nextStep || "";
+    } else if (delId) {
+      const clean = saveLocalOnly(current.filter((x) => x.id !== delId));
+      await pushToFirebase(clean);
+    }
+  });
+
+  function attachListenerForCurrentUser() {
+    const ref = getUserRef();
+    const uid = activeUid || window.firebaseAuth?.currentUser?.uid || window.auth?.currentUser?.uid || window.__LPT_UID__ || null;
+    if (!ref || !uid || listenerAttachedUid === uid) return;
+    listenerAttachedUid = uid;
+    setStatus("Conectando con Firebase...");
+    ref.on("value", (snap) => {
+      const val = snap?.val?.();
+      const remote = Array.isArray(val) ? val : val && typeof val === "object" ? Object.values(val) : [];
+      const merged = renumberAndMerge([readLocal(), remote]);
+      saveLocalOnly(merged);
+      setStatus(`Sincronizado en Firebase (${merged.length} ses.)`);
+      if (!val && merged.length) ref.set(merged).catch(() => {});
+    });
+  }
+
+  const authObj = window.firebaseAuth || window.auth || (window.firebase?.auth ? window.firebase.auth() : null);
+  if (authObj && typeof authObj.onAuthStateChanged === "function") {
+    authObj.onAuthStateChanged((user) => {
+      activeUid = user?.uid || null;
+      if (activeUid) attachListenerForCurrentUser();
+      else setStatus("Guardado local (inicia sesión para sync)");
+    });
+  }
+
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    attachListenerForCurrentUser();
+    if (listenerAttachedUid || tries >= 25) clearInterval(timer);
+  }, 800);
+
+  updateBadges(saveLocalOnly(readLocal()));
+})();
+</script>
 </body>
 </html>
